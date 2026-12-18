@@ -36,3 +36,10 @@ Run the generated Webcode executable from the build output.
 5. Portable Windows package and Linux builds.
 
 Webcode is designed to work offline. Runtime dependencies and Qt WebEngine deployment will be bundled in release packages.
+
+## Install on Windows
+
+Every push to `main` and every manual workflow run builds a Windows x64 installer.
+Open the repository's **Actions** tab, select **Build and Package Webcode**, and download the `Webcode-Windows-Installer` artifact from a successful run. Launch `Webcode-Setup-0.1.0.exe` and follow the setup wizard. The installer includes the Qt and Qt WebEngine runtime files, so Qt does not need to be installed separately.
+
+The first release targets 64-bit Windows. Linux packaging will be added separately.
