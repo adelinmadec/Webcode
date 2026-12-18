@@ -57,7 +57,6 @@ CodeEditor::CodeEditor(QWidget *parent) : QPlainTextEdit(parent)
     setTabStopDistance(4 * fontMetrics().horizontalAdvance(' '));
     setLineWrapMode(QPlainTextEdit::NoWrap);
     setPlaceholderText("Start writing HTML, CSS or JavaScript...");
-    set_highlighter:
     m_highlighter = new WebHighlighter(document());
 }
 
