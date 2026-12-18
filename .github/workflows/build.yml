@@ -1,4 +1,4 @@
-name: Build Webcode
+name: Build and Package Webcode
 
 on:
   push:
@@ -7,20 +7,60 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  windows:
+  windows-installer:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: jurplel/setup-qt@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Qt 6 with WebEngine
+        uses: jurplel/setup-qt@v4
         with:
           version: '6.8.3'
           host: windows
           target: desktop
           arch: win64_msvc2022_64
           modules: 'qtwebengine'
-      - uses: ilammy/msvc-dev-cmd@v1
-      - name: Configure
-        run: cmake -S . -B build -DCMAKE_PREFIX_PATH="$env:Qt6_DIR"
-      - name: Build
+
+      - name: Configure MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure project
+        shell: pwsh
+        run: cmake -S . -B build -DCMAKE_PREFIX_PATH="$env:Qt6_DIR" -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compile Webcode
         run: cmake --build build --config Release --parallel
+
+      - name: Prepare portable application folder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force staging | Out-Null
+          Copy-Item "build/Release/Webcode.exe" "staging/Webcode.exe"
+          $windeployqt = (Get-Command windeployqt).Source
+          & $windeployqt --release --compiler-runtime --webengine --no-translations --dir staging "staging/Webcode.exe"
+          if ($LASTEXITCODE -ne 0) { throw "windeployqt failed with exit code $LASTEXITCODE" }
+          if (!(Test-Path "staging/QtWebEngineProcess.exe")) { throw "Qt WebEngine runtime was not deployed" }
+          if (!(Test-Path "staging/resources/qtwebengine_resources.pak")) { throw "Qt WebEngine resources were not deployed" }
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force installer-output | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Webcode-Windows-Installer
+          path: installer-output/Webcode-Setup-0.1.0.exe
+          if-no-files-found: error
+          retention-days: 30
