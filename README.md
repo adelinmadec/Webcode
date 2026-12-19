@@ -8,11 +8,11 @@ Native C++17 / Qt 6 desktop web IDE for Windows.
 - Embedded Chromium preview with local file resource access, refresh and zoom.
 - JavaScript console output, warnings and errors from preview.
 - Find, replace, go to line, undo/redo.
-- Optional Node.js and PHP CLI execution if separately installed and available in PATH.
+- Bundled Node.js execution; optional PHP CLI execution if separately installed and available in PATH.
 - Nebula dark interface and Windows installer pipeline.
 
 ## Runtime limitations
-Node.js and PHP are external runtimes and are not bundled. Install them separately and add them to PATH. PHP editing/highlighting works without PHP; execution requires PHP CLI. Completion is lightweight local keyword/tag completion, not a full language-server IntelliSense engine.
+Node.js 22 is bundled with the Windows installer and works offline. PHP remains an external runtime: install PHP CLI and add it to PATH to run PHP files. PHP source editing/highlighting works without PHP. Completion is lightweight local keyword/tag completion, not a full language-server IntelliSense engine.
 
 ## Build
 Install Qt 6 Widgets and WebEngineWidgets, CMake 3.21+, and a C++17 compiler:
