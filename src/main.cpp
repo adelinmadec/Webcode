@@ -11,13 +11,13 @@ int main(int argc, char *argv[])
     QApplication::setApplicationName("Webcode");
     QApplication::setApplicationVersion("0.2.0");
     QApplication::setOrganizationName("Madec");
-    QApplication::setWindowIcon(QIcon(":/icons/webcode.png"));
+    QApplication::setWindowIcon(QIcon(":/icons/programming.png"));
 
     QFont font("Segoe UI", 10);
     app.setFont(font);
 
     MainWindow window;
-    window.setWindowIcon(QIcon(":/icons/webcode.png"));
+    window.setWindowIcon(QIcon(":/icons/programming.png"));
     window.show();
     return app.exec();
 }
