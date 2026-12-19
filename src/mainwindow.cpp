@@ -81,7 +81,7 @@ void MainWindow::createNewFile(){
  connect(browse,&QPushButton::clicked,&dlg,[this,folder]{QString d=QFileDialog::getExistingDirectory(this,"Choose destination folder",folder->text());if(!d.isEmpty())folder->setText(d);});
  connect(type,qOverload<int>(&QComboBox::currentIndexChanged),&dlg,[name,type](int){QString base=QFileInfo(name->text()).completeBaseName();if(base.isEmpty())base="index";name->setText(base+"."+type->currentData().toString());});
  form->addRow("File name:",name);form->addRow("File type:",type);form->addRow("Create in folder:",row);
- auto*buttons=new QDialogButtonBox(QDialogButtonBox::Create|QDialogButtonBox::Cancel,&dlg);form->addRow(buttons);connect(buttons,&QDialogButtonBox::accepted,&dlg,&QDialog::accept);connect(buttons,&QDialogButtonBox::rejected,&dlg,&QDialog::reject);
+ auto*buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&dlg);buttons->button(QDialogButtonBox::Ok)->setText("Create");form->addRow(buttons);connect(buttons,&QDialogButtonBox::accepted,&dlg,&QDialog::accept);connect(buttons,&QDialogButtonBox::rejected,&dlg,&QDialog::reject);
  if(dlg.exec()!=QDialog::Accepted)return;
  QString filename=name->text().trimmed();QDir dest(folder->text().trimmed());
  if(filename.isEmpty()||!dest.exists()){QMessageBox::warning(this,"Webcode","Enter a file name and choose an existing destination folder.");return;}
@@ -99,7 +99,7 @@ void MainWindow::createNewProject(){
  auto*kind=new QComboBox(&dlg);kind->addItem("Website (HTML + CSS + JavaScript)","website");kind->addItem("HTML only","html");kind->addItem("Empty project folder","empty");
  connect(browse,&QPushButton::clicked,&dlg,[this,parentDir]{QString d=QFileDialog::getExistingDirectory(this,"Choose where to create the project",parentDir->text());if(!d.isEmpty())parentDir->setText(d);});
  form->addRow("Project name:",name);form->addRow("Project location:",row);form->addRow("Project template:",kind);
- auto*buttons=new QDialogButtonBox(QDialogButtonBox::Create|QDialogButtonBox::Cancel,&dlg);form->addRow(buttons);connect(buttons,&QDialogButtonBox::accepted,&dlg,&QDialog::accept);connect(buttons,&QDialogButtonBox::rejected,&dlg,&QDialog::reject);
+ auto*buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&dlg);buttons->button(QDialogButtonBox::Ok)->setText("Create");form->addRow(buttons);connect(buttons,&QDialogButtonBox::accepted,&dlg,&QDialog::accept);connect(buttons,&QDialogButtonBox::rejected,&dlg,&QDialog::reject);
  if(dlg.exec()!=QDialog::Accepted)return;
  QString projectName=name->text().trimmed();QDir parent(parentDir->text().trimmed());
  if(projectName.isEmpty()||!parent.exists()){QMessageBox::warning(this,"Webcode","Enter a project name and choose an existing parent folder.");return;}
