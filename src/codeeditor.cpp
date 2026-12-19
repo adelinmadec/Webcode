@@ -13,6 +13,7 @@
 #include <QTextBlock>
 #include <QTextCharFormat>
 #include <QTextDocument>
+#include <QTextFormat>
 #include <QTextEdit>
 class LineNumberArea final:public QWidget{public:explicit LineNumberArea(CodeEditor*e):QWidget(e),editor(e){} QSize sizeHint()const override{return QSize(editor->lineNumberAreaWidth(),0);}protected:void paintEvent(QPaintEvent*e)override{editor->lineNumberAreaPaintEvent(e);}private:CodeEditor*editor;};
 class WebHighlighter final:public QSyntaxHighlighter{
