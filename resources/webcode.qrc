@@ -1,5 +1,5 @@
 <RCC>
   <qresource prefix="/icons">
-    <file alias="webcode.png">assets/icons/webcode.png</file>
+    <file alias="webcode.png">../assets/icons/webcode.png</file>
   </qresource>
 </RCC>
