@@ -1,135 +1,66 @@
 #include "mainwindow.h"
 #include "codeeditor.h"
-
 #include <QAction>
+#include <QDir>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFileSystemModel>
+#include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QProcess>
+#include <QSaveFile>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QTabWidget>
 #include <QToolBar>
-#include <QUrl>
+#include <QTreeView>
+#include <QVBoxLayout>
+#include <QWebEnginePage>
+#include <QWebEngineSettings>
 #include <QWebEngineView>
-#include <QWidget>
-
-MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
-{
-    setWindowTitle("Webcode");
-    resize(1440, 900);
-    setMinimumSize(900, 600);
-
-    auto *splitter = new QSplitter(Qt::Horizontal, this);
-    m_editor = new CodeEditor(splitter);
-    m_preview = new QWebEngineView(splitter);
-    splitter->addWidget(m_editor);
-    splitter->addWidget(m_preview);
-    splitter->setStretchFactor(0, 1);
-    splitter->setStretchFactor(1, 1);
-    splitter->setSizes({700, 700});
-    setCentralWidget(splitter);
-
-    auto *fileMenu = menuBar()->addMenu("&File");
-    auto *openAction = fileMenu->addAction("&Open...");
-    openAction->setShortcut(QKeySequence::Open);
-    connect(openAction, &QAction::triggered, this, &MainWindow::openFile);
-    auto *saveAction = fileMenu->addAction("&Save");
-    saveAction->setShortcut(QKeySequence::Save);
-    connect(saveAction, &QAction::triggered, this, &MainWindow::saveFile);
-
-    auto *runAction = new QAction("▶  Run", this);
-    runAction->setShortcut(Qt::Key_F5);
-    connect(runAction, &QAction::triggered, this, &MainWindow::runPreview);
-
-    auto *toolbar = addToolBar("Main");
-    toolbar->setMovable(false);
-    toolbar->addAction(openAction);
-    toolbar->addAction(saveAction);
-    toolbar->addSeparator();
-    toolbar->addAction(runAction);
-
-    m_status = new QLabel("Ready  •  HTML / CSS / JavaScript");
-    statusBar()->addWidget(m_status);
-
-    setStyleSheet(R"(
-        QMainWindow, QWidget { background: #101522; color: #e7edff; }
-        QMenuBar, QMenu, QToolBar { background: #171f31; color: #e7edff; border: 0; }
-        QMenuBar::item:selected, QMenu::item:selected { background: #293957; }
-        QToolButton { padding: 7px 12px; color: #e7edff; }
-        QToolButton:hover { background: #293957; border-radius: 5px; }
-        QStatusBar { background: #171f31; color: #91a6c9; }
-        QSplitter::handle { background: #293957; width: 3px; }
-    )");
-
-    loadStarterDocument();
+#include <QUrl>
+#include <QTextCursor>
+#include <QTextDocument>
+#include <QStandardPaths>
+#include <QTextEdit>
+#include <functional>
+class ConsolePage final:public QWebEnginePage{public:explicit ConsolePage(QObject*p=nullptr):QWebEnginePage(p){}std::function<void(QString,QString)>logger;protected:void javaScriptConsoleMessage(JavaScriptConsoleMessageLevel l,const QString&m,int line,const QString&s)override{if(logger)logger(QString("[%1:%2] %3").arg(s).arg(line).arg(m),l==InfoMessageLevel?"info":l==WarningMessageLevel?"warning":"error");}};
+MainWindow::MainWindow(QWidget*p):QMainWindow(p){
+setWindowTitle("Webcode — Nebula Studio");resize(1500,950);setMinimumSize(1050,650);
+m_tabs=new QTabWidget(this);m_tabs->setTabsClosable(true);m_tabs->setMovable(true);connect(m_tabs,&QTabWidget::tabCloseRequested,this,&MainWindow::closeTab);
+m_fs=new QFileSystemModel(this);m_fs->setRootPath(QDir::homePath());m_fs->setNameFilters({"*.html","*.htm","*.css","*.js","*.mjs","*.cjs","*.json","*.php","*.txt","*.svg","*.xml","*.md"});m_fs->setNameFilterDisables(false);
+m_tree=new QTreeView(this);m_tree->setModel(m_fs);m_tree->setRootIndex(m_fs->index(QDir::homePath()));m_tree->setHeaderHidden(true);for(int i=1;i<4;++i)m_tree->hideColumn(i);m_tree->setMinimumWidth(190);connect(m_tree,&QTreeView::doubleClicked,this,&MainWindow::openFromTree);
+auto*left=new QSplitter(Qt::Horizontal);left->addWidget(m_tree);left->addWidget(m_tabs);left->setStretchFactor(1,1);left->setSizes({220,780});
+auto*right=new QWidget;auto*layout=new QVBoxLayout(right);layout->setContentsMargins(0,0,0,0);auto*bar=new QToolBar("Preview");auto*refresh=bar->addAction("↻ Refresh");connect(refresh,&QAction::triggered,this,[this]{if(m_preview->url().isValid())m_preview->reload();else runPreview();});auto*zin=bar->addAction("A+");connect(zin,&QAction::triggered,this,[this]{m_preview->setZoomFactor(qMin(2.0,m_preview->zoomFactor()+.1));});auto*zout=bar->addAction("A−");connect(zout,&QAction::triggered,this,[this]{m_preview->setZoomFactor(qMax(.5,m_preview->zoomFactor()-.1));});m_preview=new QWebEngineView;auto*page=new ConsolePage(m_preview);m_preview->setPage(page);page->logger=[this](QString s,QString k){appendConsole(s,k);};m_preview->settings()->setAttribute(QWebEngineSettings::JavascriptEnabled,true);m_preview->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls,true);m_preview->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls,true);layout->addWidget(bar);layout->addWidget(m_preview,4);m_console=new QPlainTextEdit;m_console->setReadOnly(true);m_console->setMaximumBlockCount(3000);m_console->setPlaceholderText("Developer console — JavaScript logs and errors");m_console->setMaximumHeight(190);layout->addWidget(m_console,1);
+auto*split=new QSplitter(Qt::Horizontal);split->addWidget(left);split->addWidget(right);split->setStretchFactor(0,3);split->setStretchFactor(1,2);split->setSizes({900,600});setCentralWidget(split);
+auto add=[this](QMenu*m,QString label,QKeySequence key,std::function<void()>fn){QAction*a=m->addAction(label);if(!key.isEmpty())a->setShortcut(key);connect(a,&QAction::triggered,this,[fn]{fn();});};
+auto*f=menuBar()->addMenu("&File");add(f,"New file",QKeySequence::New,[this]{createNewFile();});add(f,"Open…",QKeySequence::Open,[this]{openFile();});add(f,"Save",QKeySequence::Save,[this]{saveFile();});add(f,"Save all",QKeySequence("Ctrl+Shift+S"),[this]{saveAll();});add(f,"Open project folder…",QKeySequence("Ctrl+K"),[this]{QString p=QFileDialog::getExistingDirectory(this,"Open project",QDir::homePath());if(!p.isEmpty()){m_projectRoot=p;m_tree->setRootIndex(m_fs->setRootPath(p));}});
+auto*ed=menuBar()->addMenu("&Edit");add(ed,"Undo",QKeySequence::Undo,[this]{if(editor())editor()->undo();});add(ed,"Redo",QKeySequence::Redo,[this]{if(editor())editor()->redo();});add(ed,"Find…",QKeySequence::Find,[this]{findText();});add(ed,"Replace…",QKeySequence("Ctrl+H"),[this]{replaceText();});add(ed,"Go to line…",QKeySequence("Ctrl+G"),[this]{goToLine();});
+auto*r=menuBar()->addMenu("&Run");add(r,"Run / Preview",QKeySequence(Qt::Key_F5),[this]{runPreview();});add(r,"Run JavaScript with Node.js",QKeySequence("Ctrl+F5"),[this]{runRuntime("node");});add(r,"Run PHP with PHP CLI",QKeySequence("Ctrl+Alt+F5"),[this]{runRuntime("php");});
+auto*v=menuBar()->addMenu("&View");add(v,"Toggle console",QKeySequence("Ctrl+Shift+C"),[this]{m_console->setVisible(!m_console->isVisible());});add(v,"Toggle preview",QKeySequence("Ctrl+Shift+P"),[this]{m_preview->setVisible(!m_preview->isVisible());});add(v,"Clear console",QKeySequence("Ctrl+L"),[this]{m_console->clear();});
+auto*t=addToolBar("Main");t->setMovable(false);auto*n=t->addAction("＋ New");connect(n,&QAction::triggered,this,&MainWindow::createNewFile);auto*o=t->addAction("Open");connect(o,&QAction::triggered,this,&MainWindow::openFile);auto*s=t->addAction("Save");connect(s,&QAction::triggered,this,&MainWindow::saveFile);t->addSeparator();auto*run=t->addAction("▶ Run F5");connect(run,&QAction::triggered,this,&MainWindow::runPreview);
+m_status=new QLabel("Ready • HTML / CSS / JavaScript / PHP");statusBar()->addWidget(m_status);
+setStyleSheet("QMainWindow,QWidget{background:#101522;color:#e7edff;}QMenuBar,QMenu,QToolBar{background:#171f31;color:#e7edff;border:0;}QMenuBar::item:selected,QMenu::item:selected{background:#293957;}QToolButton{padding:7px 12px;color:#e7edff;}QToolButton:hover{background:#293957;border-radius:5px;}QStatusBar{background:#171f31;color:#91a6c9;}QTabWidget::pane{border:1px solid #293957;}QTabBar::tab{background:#171f31;padding:9px 15px;border:1px solid #293957;}QTabBar::tab:selected{background:#263651;color:#62d6ff;}QTreeView{background:#131b2a;border:0;outline:0;}QTreeView::item{padding:5px;}QTreeView::item:selected{background:#29415f;}QSplitter::handle{background:#293957;width:3px;}QPlainTextEdit{background:#0d1320;color:#cbd8ef;border:0;}");
+addEditor({},"<!doctype html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>My Webcode Project</title><style>body{font-family:system-ui;background:#101522;color:white;display:grid;place-items:center;min-height:90vh}h1{color:#62d6ff}</style></head>\n<body><main><h1>Hello, Webcode!</h1><p>Edit and press Run.</p></main><script>console.log('Webcode is ready');</script></body></html>");runPreview();
 }
-
-void MainWindow::loadStarterDocument()
-{
-    m_editor->setPlainText(
-        "<!doctype html>\n"
-        "<html lang=\"en\">\n"
-        "<head>\n"
-        "  <meta charset=\"utf-8\">\n"
-        "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
-        "  <title>My Webcode Project</title>\n"
-        "  <style>\n"
-        "    body { font-family: system-ui; background: #101522; color: white; "
-        "display: grid; place-items: center; min-height: 90vh; }\n"
-        "    h1 { color: #62d6ff; }\n"
-        "  </style>\n"
-        "</head>\n"
-        "<body>\n"
-        "  <main><h1>Hello, Webcode!</h1><p>Edit this page, then press Run.</p></main>\n"
-        "  <script>console.log('Webcode is ready');</script>\n"
-        "</body>\n"
-        "</html>");
-    runPreview();
-}
-
-void MainWindow::openFile()
-{
-    const QString path = QFileDialog::getOpenFileName(
-        this, "Open web file", QString(), "Web files (*.html *.htm *.txt);;All files (*)");
-    if (path.isEmpty()) return;
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        QMessageBox::warning(this, "Webcode", "Could not open the selected file.");
-        return;
-    }
-    m_editor->setPlainText(QString::fromUtf8(file.readAll()));
-    m_currentFile = path;
-    setWindowTitle(QFileInfo(path).fileName() + " — Webcode");
-    runPreview();
-}
-
-void MainWindow::saveFile()
-{
-    QString path = m_currentFile;
-    if (path.isEmpty()) {
-        path = QFileDialog::getSaveFileName(this, "Save web file", "index.html",
-                                            "HTML files (*.html);;All files (*)");
-    }
-    if (path.isEmpty()) return;
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        QMessageBox::warning(this, "Webcode", "Could not save the file.");
-        return;
-    }
-    file.write(m_editor->toPlainText().toUtf8());
-    m_currentFile = path;
-    setWindowTitle(QFileInfo(path).fileName() + " — Webcode");
-    m_status->setText("Saved  •  " + path);
-}
-
-void MainWindow::runPreview()
-{
-    const QString html = m_editor->toPlainText();
-    const QUrl base = m_currentFile.isEmpty()
-        ? QUrl("https://webcode.local/")
-        : QUrl::fromLocalFile(QFileInfo(m_currentFile).absolutePath() + "/");
-    m_preview->setHtml(html, base);
-    m_status->setText("Preview updated  •  Press F5 to run again");
-}
+CodeEditor*MainWindow::editor()const{return qobject_cast<CodeEditor*>(m_tabs->currentWidget());}
+void MainWindow::addEditor(const QString&p,const QString&c,bool select){auto*e=new CodeEditor;e->setPlainText(c);e->setLanguage(QFileInfo(p).suffix().isEmpty()?"html":QFileInfo(p).suffix());m_paths.insert(e,p);int i=m_tabs->addTab(e,p.isEmpty()?"Untitled":QFileInfo(p).fileName());if(select)m_tabs->setCurrentIndex(i);connect(e->document(),&QTextDocument::modificationChanged,this,[this,e](bool d){int i=m_tabs->indexOf(e);if(i>=0){QString s=m_tabs->tabText(i);if(d&&!s.startsWith("* "))m_tabs->setTabText(i,"* "+s);else if(!d&&s.startsWith("* "))m_tabs->setTabText(i,s.mid(2));}});}
+void MainWindow::createNewFile(){addEditor({},{ });}
+void MainWindow::openFile(){QString p=QFileDialog::getOpenFileName(this,"Open source",m_projectRoot,"Web files (*.html *.htm *.css *.js *.mjs *.cjs *.json *.php *.txt *.svg *.xml *.md);;All files (*)");if(p.isEmpty())return;for(int i=0;i<m_tabs->count();++i){auto*e=qobject_cast<CodeEditor*>(m_tabs->widget(i));if(e&&m_paths.value(e)==p){m_tabs->setCurrentIndex(i);return;}}QFile f(p);if(!f.open(QIODevice::ReadOnly|QIODevice::Text)){QMessageBox::warning(this,"Webcode",f.errorString());return;}addEditor(p,QString::fromUtf8(f.readAll()));}
+void MainWindow::saveEditor(CodeEditor*e,const QString&p){if(!e||p.isEmpty())return;QSaveFile f(p);if(!f.open(QIODevice::WriteOnly|QIODevice::Text)){QMessageBox::warning(this,"Webcode",f.errorString());return;}f.write(e->toPlainText().toUtf8());if(!f.commit()){QMessageBox::warning(this,"Webcode",f.errorString());return;}m_paths[e]=p;e->document()->setModified(false);int i=m_tabs->indexOf(e);if(i>=0)m_tabs->setTabText(i,QFileInfo(p).fileName());}
+void MainWindow::saveFile(){auto*e=editor();if(!e)return;QString p=m_paths.value(e);if(p.isEmpty())p=QFileDialog::getSaveFileName(this,"Save source",m_projectRoot+"/index.html","Web files (*.html *.htm *.css *.js *.php *.json *.txt);;All files (*)");if(!p.isEmpty()){saveEditor(e,p);m_status->setText("Saved • "+p);}}
+void MainWindow::saveAll(){for(int i=0;i<m_tabs->count();++i){auto*e=qobject_cast<CodeEditor*>(m_tabs->widget(i));if(e&&e->document()->isModified()){m_tabs->setCurrentIndex(i);if(m_paths.value(e).isEmpty())saveFile();else saveEditor(e,m_paths.value(e));}}}
+void MainWindow::runPreview(){auto*e=editor();if(!e)return;QString p=m_paths.value(e);if(!p.isEmpty()){if(e->document()->isModified())saveEditor(e,p);m_preview->setUrl(QUrl::fromLocalFile(p));}else{QString d=QStandardPaths::writableLocation(QStandardPaths::TempLocation)+"/WebcodePreview";QDir().mkpath(d);QString tmp=d+"/index.html";QFile f(tmp);if(f.open(QIODevice::WriteOnly|QIODevice::Text)){f.write(e->toPlainText().toUtf8());f.close();m_preview->setUrl(QUrl::fromLocalFile(tmp));}}m_status->setText("Preview running");}
+void MainWindow::appendConsole(const QString&s,const QString&k){QString c=k=="error"?"#ff7777":k=="warning"?"#ffc777":"#a9c5e8";m_console->appendHtml("<span style=\"color:"+c+"\">"+s.toHtmlEscaped()+"</span>");}
+void MainWindow::runRuntime(const QString&program){auto*e=editor();if(!e)return;QString p=m_paths.value(e);if(p.isEmpty()){QMessageBox::information(this,"Webcode","Save this source file first.");saveFile();p=m_paths.value(e);if(p.isEmpty())return;}saveEditor(e,p);auto*proc=new QProcess(this);connect(proc,&QProcess::readyReadStandardOutput,this,[this,proc]{appendConsole(QString::fromLocal8Bit(proc->readAllStandardOutput()));});connect(proc,&QProcess::readyReadStandardError,this,[this,proc]{appendConsole(QString::fromLocal8Bit(proc->readAllStandardError()),"error");});connect(proc,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this,proc,program](int c,QProcess::ExitStatus){appendConsole(program+" exited: "+QString::number(c));proc->deleteLater();});proc->start(program,{p});if(!proc->waitForStarted(1500)){appendConsole(program+" not found. Install it and add it to PATH.","error");proc->deleteLater();}}
+void MainWindow::findText(){if(!editor())return;bool ok=false;QString s=QInputDialog::getText(this,"Find","Text:",QLineEdit::Normal,{},&ok);if(!ok||s.isEmpty())return;if(!editor()->find(s)){QTextCursor c=editor()->textCursor();c.movePosition(QTextCursor::Start);editor()->setTextCursor(c);if(!editor()->find(s))QMessageBox::information(this,"Find","No match found.");}}
+void MainWindow::replaceText(){if(!editor())return;bool ok=false;QString a=QInputDialog::getText(this,"Replace","Find:",QLineEdit::Normal,{},&ok);if(!ok||a.isEmpty())return;QString b=QInputDialog::getText(this,"Replace","Replace with:",QLineEdit::Normal,{},&ok);if(!ok)return;QString all=editor()->toPlainText();int n=all.count(a);all.replace(a,b);editor()->setPlainText(all);m_status->setText(QString("%1 replacement(s)").arg(n));}
+void MainWindow::goToLine(){if(!editor())return;bool ok=false;int n=QInputDialog::getInt(this,"Go to line","Line:",1,1,editor()->blockCount(),1,&ok);if(ok){QTextCursor c=editor()->textCursor();c.movePosition(QTextCursor::Start);c.movePosition(QTextCursor::Down,QTextCursor::MoveAnchor,n-1);editor()->setTextCursor(c);editor()->setFocus();}}
+void MainWindow::closeTab(int i){QWidget*w=m_tabs->widget(i);auto*e=qobject_cast<CodeEditor*>(w);if(e&&e->document()->isModified()){auto r=QMessageBox::question(this,"Unsaved changes","Save changes to "+m_tabs->tabText(i)+"?",QMessageBox::Save|QMessageBox::Discard|QMessageBox::Cancel);if(r==QMessageBox::Cancel)return;if(r==QMessageBox::Save){m_tabs->setCurrentIndex(i);saveFile();if(e->document()->isModified())return;}}m_paths.remove(e);m_tabs->removeTab(i);w->deleteLater();if(!m_tabs->count())createNewFile();}
+void MainWindow::openFromTree(const QModelIndex&i){if(m_fs->isDir(i))return;QString p=m_fs->filePath(i);for(int n=0;n<m_tabs->count();++n){auto*e=qobject_cast<CodeEditor*>(m_tabs->widget(n));if(e&&m_paths.value(e)==p){m_tabs->setCurrentIndex(n);return;}}QFile f(p);if(f.open(QIODevice::ReadOnly|QIODevice::Text))addEditor(p,QString::fromUtf8(f.readAll()));}
