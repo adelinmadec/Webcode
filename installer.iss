@@ -11,7 +11,7 @@ OutputBaseFilename=Webcode-Setup-0.2.0
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-SetupIconFile=assets\icons\webcode.ico
+SetupIconFile=assets\icons\programming.ico
 ArchitecturesInstallIn64BitMode=x64
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
