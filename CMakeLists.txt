@@ -6,7 +6,12 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets WebEngineWidgets)
-qt_add_executable(Webcode WIN32 src/main.cpp src/mainwindow.h src/mainwindow.cpp src/codeeditor.h src/codeeditor.cpp)
+qt_add_executable(Webcode WIN32
+ src/main.cpp
+ src/mainwindow.h src/mainwindow.cpp
+ src/codeeditor.h src/codeeditor.cpp
+ resources/webcode.qrc
+)
 target_link_libraries(Webcode PRIVATE Qt6::Widgets Qt6::WebEngineWidgets)
 if(MSVC)
  target_compile_options(Webcode PRIVATE /W4 /permissive-)
