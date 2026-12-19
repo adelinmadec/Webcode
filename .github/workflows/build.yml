@@ -1,22 +1,17 @@
 name: Build and Package Webcode
-
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   windows-installer:
     runs-on: windows-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Install Qt 6 with WebEngine
         uses: jurplel/install-qt-action@v4
         with:
@@ -25,17 +20,13 @@ jobs:
           target: desktop
           arch: win64_msvc2022_64
           modules: 'qtwebengine qtwebchannel'
-
       - name: Configure MSVC
         uses: ilammy/msvc-dev-cmd@v1
-
       - name: Configure project
         shell: pwsh
         run: cmake -S . -B build -DCMAKE_PREFIX_PATH="$env:Qt6_DIR" -DCMAKE_BUILD_TYPE=Release
-
       - name: Compile Webcode
         run: cmake --build build --config Release --parallel
-
       - name: Prepare portable application folder
         shell: pwsh
         run: |
@@ -46,21 +37,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "windeployqt failed with exit code $LASTEXITCODE" }
           if (!(Test-Path "staging/QtWebEngineProcess.exe")) { throw "Qt WebEngine runtime was not deployed" }
           if (!(Test-Path "staging/resources/qtwebengine_resources.pak")) { throw "Qt WebEngine resources were not deployed" }
-
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
-
       - name: Build Windows installer
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force installer-output | Out-Null
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
-
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
           name: Webcode-Windows-Installer
-          path: installer-output/Webcode-Setup-0.1.0.exe
+          path: installer-output/Webcode-Setup-0.2.0.exe
           if-no-files-found: error
           retention-days: 30
