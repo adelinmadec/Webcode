@@ -106,11 +106,11 @@ void MainWindow::createNewProject(){
  QString projectPath=parent.filePath(projectName);if(QFileInfo::exists(projectPath)){QMessageBox::warning(this,"Webcode","A file or folder with this project name already exists.");return;}
  if(!QDir().mkpath(projectPath)){QMessageBox::warning(this,"Webcode","Could not create the project folder.");return;}
  if(kind->currentData()=="website"){
-  QFile html(projectPath+"/index.html");if(html.open(QIODevice::WriteOnly|QIODevice::Text)){html.write("<!doctype html>\n<html lang=\\"en\\">\n<head>\n  <meta charset=\\"utf-8\\">\n  <meta name=\\"viewport\\" content=\\"width=device-width, initial-scale=1\\">\n  <title>"+projectName.toUtf8()+"</title>\n  <link rel=\\"stylesheet\\" href=\\"style.css\\">\n</head>\n<body>\n  <h1>Hello, "+projectName.toUtf8()+"!</h1>\n  <script src=\\"script.js\\"></script>\n</body>\n</html>\n");html.close();}
+  QFile html(projectPath+"/index.html");if(html.open(QIODevice::WriteOnly|QIODevice::Text)){html.write("<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>"+projectName.toUtf8()+"</title>\n  <link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n  <h1>Hello, "+projectName.toUtf8()+"!</h1>\n  <script src=\"script.js\"></script>\n</body>\n</html>\n");html.close();}
   QFile css(projectPath+"/style.css");if(css.open(QIODevice::WriteOnly|QIODevice::Text)){css.write("body { font-family: system-ui, sans-serif; margin: 2rem; }\nh1 { color: #168ac4; }\n");css.close();}
   QFile js(projectPath+"/script.js");if(js.open(QIODevice::WriteOnly|QIODevice::Text)){js.write("console.log('Project ready');\n");js.close();}
  }else if(kind->currentData()=="html"){
-  QFile html(projectPath+"/index.html");if(html.open(QIODevice::WriteOnly|QIODevice::Text)){html.write("<!doctype html>\n<html lang=\\"en\\">\n<head><meta charset=\\"utf-8\\"><meta name=\\"viewport\\" content=\\"width=device-width, initial-scale=1\\"><title>"+projectName.toUtf8()+"</title></head>\n<body>\n</body>\n</html>\n");html.close();}
+  QFile html(projectPath+"/index.html");if(html.open(QIODevice::WriteOnly|QIODevice::Text)){html.write("<!doctype html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>"+projectName.toUtf8()+"</title></head>\n<body>\n</body>\n</html>\n");html.close();}
  }
  m_projectRoot=projectPath;m_tree->setRootIndex(m_fs->setRootPath(projectPath));
  if(QFileInfo::exists(projectPath+"/index.html"))openFromTree(m_fs->index(projectPath+"/index.html"));
