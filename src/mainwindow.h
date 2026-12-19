@@ -6,6 +6,6 @@ class MainWindow final:public QMainWindow{
 Q_OBJECT
 public:explicit MainWindow(QWidget*parent=nullptr);
 private:
-CodeEditor*editor()const;void addEditor(const QString&,const QString&,bool=true);void createNewFile();void openFile();void saveFile();void saveAll();void saveEditor(CodeEditor*,const QString&);void runPreview();void appendConsole(const QString&,const QString &kind = "info");void runRuntime(const QString&);void findText();void replaceText();void goToLine();void closeTab(int);void openFromTree(const QModelIndex&);
+CodeEditor*editor()const;void addEditor(const QString&,const QString&,bool=true);void createNewFile();void createNewProject();void openFile();void saveFile();void saveAll();void saveEditor(CodeEditor*,const QString&);void runPreview();void appendConsole(const QString&,const QString &kind = "info");void runRuntime(const QString&);void findText();void replaceText();void goToLine();void closeTab(int);void openFromTree(const QModelIndex&);
 QTabWidget*m_tabs=nullptr;QWebEngineView*m_preview=nullptr;QLabel*m_status=nullptr;QTreeView*m_tree=nullptr;QFileSystemModel*m_fs=nullptr;QPlainTextEdit*m_console=nullptr;QHash<CodeEditor*,QString>m_paths;QString m_projectRoot;
 };
