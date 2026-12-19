@@ -19,7 +19,7 @@ jobs:
           host: windows
           target: desktop
           arch: win64_msvc2022_64
-          modules: 'qtwebengine qtwebchannel'
+          modules: 'qtwebengine qtwebchannel qtpositioning'
       - name: Configure MSVC
         uses: ilammy/msvc-dev-cmd@v1
       - name: Configure project
