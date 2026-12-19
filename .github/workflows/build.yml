@@ -36,9 +36,17 @@ jobs:
           Invoke-WebRequest -Uri "https://nodejs.org/dist/v22.15.0/win-x64/node.exe" -OutFile "staging/runtime/node.exe"
           Invoke-WebRequest -Uri "https://raw.githubusercontent.com/nodejs/node/v22.15.0/LICENSE" -OutFile "staging/runtime/NODE-LICENSE.txt"
           $windeployqt = (Get-Command windeployqt).Source
-          & $windeployqt --release --compiler-runtime --webengine --no-translations --dir staging "staging/Webcode.exe"
+          & $windeployqt --release --compiler-runtime --no-translations --dir staging "staging/Webcode.exe"
           if ($LASTEXITCODE -ne 0) { throw "windeployqt failed with exit code $LASTEXITCODE" }
-          if (!(Test-Path "staging/QtWebEngineProcess.exe")) { throw "Qt WebEngine runtime was not deployed" }
+          $qtRoot = Split-Path (Split-Path $windeployqt -Parent) -Parent
+          New-Item -ItemType Directory -Force "staging/resources" | Out-Null
+          Copy-Item "$qtRoot/resources/*" "staging/resources/" -Recurse -Force
+          Copy-Item "$qtRoot/bin/QtWebEngineProcess.exe" "staging/QtWebEngineProcess.exe" -Force
+          if (Test-Path "$qtRoot/translations/qtwebengine_locales") {
+            New-Item -ItemType Directory -Force "staging/translations/qtwebengine_locales" | Out-Null
+            Copy-Item "$qtRoot/translations/qtwebengine_locales/*" "staging/translations/qtwebengine_locales/" -Recurse -Force
+          }
+          if (!(Test-Path "staging/QtWebEngineProcess.exe")) { throw "Qt WebEngine process was not deployed" }
           if (!(Test-Path "staging/resources/qtwebengine_resources.pak")) { throw "Qt WebEngine resources were not deployed" }
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
