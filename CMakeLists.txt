@@ -8,6 +8,7 @@ set(CMAKE_AUTOUIC ON)
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets WebEngineWidgets)
 qt_add_executable(Webcode WIN32
  src/main.cpp
+ resources/webcode.rc
  src/mainwindow.h src/mainwindow.cpp
  src/codeeditor.h src/codeeditor.cpp
  resources/webcode.qrc
