@@ -1,83 +1,31 @@
 #include "codeeditor.h"
-
+#include <QCompleter>
+#include <QAbstractItemView>
 #include <QColor>
 #include <QFont>
+#include <QFontInfo>
 #include <QKeyEvent>
+#include <QPaintEvent>
+#include <QPainter>
 #include <QRegularExpression>
+#include <QScrollBar>
 #include <QSyntaxHighlighter>
+#include <QTextBlock>
 #include <QTextCharFormat>
 #include <QTextDocument>
-
-namespace {
-class WebHighlighter final : public QSyntaxHighlighter
-{
-public:
-    explicit WebHighlighter(QTextDocument *document) : QSyntaxHighlighter(document)
-    {
-        QTextCharFormat tag; tag.setForeground(QColor("#62d6ff")); tag.setFontWeight(QFont::DemiBold);
-        QTextCharFormat attr; attr.setForeground(QColor("#b69cff"));
-        QTextCharFormat string; string.setForeground(QColor("#a6e3a1"));
-        QTextCharFormat comment; comment.setForeground(QColor("#718096")); comment.setFontItalic(true);
-        QTextCharFormat keyword; keyword.setForeground(QColor("#ff8bd1")); keyword.setFontWeight(QFont::DemiBold);
-        QTextCharFormat number; number.setForeground(QColor("#ffc777"));
-        rules = {
-            {QRegularExpression(R"(<\/?[A-Za-z][^>]*>)"), tag},
-            {QRegularExpression(R"([A-Za-z-]+(?=\s*=))"), attr},
-            {QRegularExpression(R"("([^"\\]|\\.)*"|'([^'\\]|\\.)*')"), string},
-            {QRegularExpression(R"(<!--.*?-->)"), comment},
-            {QRegularExpression(R"(/\*.*?\*/|//[^\n]*)"), comment},
-            {QRegularExpression(R"(\b(const|let|var|function|return|if|else|for|while|class|new|this|true|false|null|async|await)\b)"), keyword},
-            {QRegularExpression(R"(\b[0-9]+(\.[0-9]+)?\b)"), number}
-        };
-    }
-
-protected:
-    void highlightBlock(const QString &text) override
-    {
-        for (const auto &rule : rules) {
-            auto it = rule.first.globalMatch(text);
-            while (it.hasNext()) {
-                const auto match = it.next();
-                setFormat(match.capturedStart(), match.capturedLength(), rule.second);
-            }
-        }
-    }
-private:
-    QList<QPair<QRegularExpression, QTextCharFormat>> rules;
+#include <QTextEdit>
+class LineNumberArea final:public QWidget{public:explicit LineNumberArea(CodeEditor*e):QWidget(e),editor(e){} QSize sizeHint()const override{return QSize(editor->lineNumberAreaWidth(),0);}protected:void paintEvent(QPaintEvent*e)override{editor->lineNumberAreaPaintEvent(e);}private:CodeEditor*editor;};
+class WebHighlighter final:public QSyntaxHighlighter{
+public:explicit WebHighlighter(QTextDocument*d):QSyntaxHighlighter(d){auto f=[](QString c,bool b=false){QTextCharFormat x;x.setForeground(QColor(c));if(b)x.setFontWeight(QFont::DemiBold);return x;};tag=f("#62d6ff",true);attr=f("#b69cff");str=f("#a6e3a1");comment=f("#718096");comment.setFontItalic(true);kw=f("#ff8bd1",true);num=f("#ffc777");selector=f("#f6c177",true);}
+void setLanguage(QString l){lang=l.toLower();rehighlight();}
+protected:void highlightBlock(const QString&t)override{if(lang=="html"||lang=="htm"||lang=="xml"||lang=="svg"){apply(t,R"(<\/?[A-Za-z][^>]*>)",tag);apply(t,R"([A-Za-z-]+(?=\s*=))",attr);apply(t,R"("([^"\\]|\\.)*"|'([^'\\]|\\.)*')",str);apply(t,R"(<!--.*?-->)",comment);}else if(lang=="css"){apply(t,R"(/\*.*?\*/)",comment);apply(t,R"([.#]?[A-Za-z_-][\w-]*(?=\s*\{))",selector);apply(t,R"([A-Za-z-]+(?=\s*:))",attr);apply(t,R"("([^"\\]|\\.)*"|'([^'\\]|\\.)*')",str);}else{apply(t,R"(//[^\n]*|/\*.*?\*/|<!--.*?-->)",comment);apply(t,R"(["']([^"'\\]|\\.)*["'])",str);apply(t,R"(\b(const|let|var|function|return|if|else|for|while|class|new|this|true|false|null|undefined|async|await|import|export|from|default|try|catch|throw|switch|case|break|continue|extends|public|private|static|echo|foreach|as|namespace|use)\b)",kw);}apply(t,R"(\b[0-9]+(\.[0-9]+)?\b)",num);}
+private:void apply(const QString&t,const QString&p,const QTextCharFormat&f){auto it=QRegularExpression(p).globalMatch(t);while(it.hasNext()){auto m=it.next();setFormat(m.capturedStart(),m.capturedLength(),f);}}QString lang="html";QTextCharFormat tag,attr,str,comment,kw,num,selector;
 };
-}
-
-CodeEditor::CodeEditor(QWidget *parent) : QPlainTextEdit(parent)
-{
-    QFont mono("Cascadia Code");
-    if (!mono.exactMatch()) mono.setFamily("Consolas");
-    mono.setStyleHint(QFont::Monospace);
-    mono.setPointSize(11);
-    setFont(mono);
-    setTabStopDistance(4 * fontMetrics().horizontalAdvance(' '));
-    setLineWrapMode(QPlainTextEdit::NoWrap);
-    setPlaceholderText("Start writing HTML, CSS or JavaScript...");
-    m_highlighter = new WebHighlighter(document());
-}
-
-void CodeEditor::setLanguage(const QString &)
-{
-    // The first milestone shares a lightweight web-language highlighter.
-}
-
-void CodeEditor::keyPressEvent(QKeyEvent *event)
-{
-    if (event->key() == Qt::Key_Tab && !event->modifiers()) {
-        insertPlainText("    ");
-        return;
-    }
-    if (event->key() == Qt::Key_Return && !event->modifiers()) {
-        const QString line = textCursor().block().text();
-        int indent = 0;
-        while (indent < line.size() && line.at(indent).isSpace()) ++indent;
-        QPlainTextEdit::keyPressEvent(event);
-        if (indent > 0) insertPlainText(QString(indent, ' '));
-        return;
-    }
-    QPlainTextEdit::keyPressEvent(event);
-}
+CodeEditor::CodeEditor(QWidget*p):QPlainTextEdit(p){QFont mono("Cascadia Code");if(!QFontInfo(mono).exactMatch())mono.setFamily("Consolas");mono.setStyleHint(QFont::Monospace);mono.setPointSize(10);setFont(mono);setTabStopDistance(4*fontMetrics().horizontalAdvance(' '));setLineWrapMode(QPlainTextEdit::NoWrap);setPlaceholderText("HTML / CSS / JavaScript / PHP");m_lineNumberArea=new LineNumberArea(this);connect(this,&QPlainTextEdit::blockCountChanged,this,&CodeEditor::updateLineNumberAreaWidth);connect(this,&QPlainTextEdit::updateRequest,this,&CodeEditor::updateLineNumberArea);updateLineNumberAreaWidth(0);m_highlighter=new WebHighlighter(document());QStringList words={"html","head","body","div","span","main","section","header","footer","script","style","link","meta","title","class","id","src","href","display","flex","grid","color","background","margin","padding","width","height","const","let","var","function","return","document","window","console","querySelector","addEventListener","async","await","import","export","echo","foreach"};m_completer=new QCompleter(words,this);m_completer->setWidget(this);m_completer->setCaseSensitivity(Qt::CaseInsensitive);m_completer->setCompletionMode(QCompleter::PopupCompletion);setStyleSheet("QPlainTextEdit{background:#101522;color:#e7edff;border:0;selection-background-color:#294b70;}");connect(this,&QPlainTextEdit::cursorPositionChanged,this,[this]{QList<QTextEdit::ExtraSelection>s;QTextEdit::ExtraSelection x;x.format.setBackground(QColor("#1b2940"));x.format.setProperty(QTextFormat::FullWidthSelection,true);x.cursor=textCursor();x.cursor.clearSelection();s<<x;setExtraSelections(s);});}
+void CodeEditor::setLanguage(const QString&l){m_language=l.toLower();if(auto*h=dynamic_cast<WebHighlighter*>(m_highlighter))h->setLanguage(m_language);}
+int CodeEditor::lineNumberAreaWidth()const{int d=1,n=qMax(1,blockCount());while(n>=10){n/=10;++d;}return 14+fontMetrics().horizontalAdvance('9')*d;}
+void CodeEditor::updateLineNumberAreaWidth(int){setViewportMargins(lineNumberAreaWidth(),0,0,0);}
+void CodeEditor::updateLineNumberArea(const QRect&r,int dy){if(dy)m_lineNumberArea->scroll(0,dy);else m_lineNumberArea->update(0,r.y(),m_lineNumberArea->width(),r.height());if(r.contains(viewport()->rect()))updateLineNumberAreaWidth(0);}
+void CodeEditor::resizeEvent(QResizeEvent*e){QPlainTextEdit::resizeEvent(e);QRect r=contentsRect();m_lineNumberArea->setGeometry(QRect(r.left(),r.top(),lineNumberAreaWidth(),r.height()));}
+void CodeEditor::lineNumberAreaPaintEvent(QPaintEvent*e){QPainter p(m_lineNumberArea);p.fillRect(e->rect(),QColor("#151d2b"));QTextBlock b=firstVisibleBlock();int n=b.blockNumber(),top=qRound(blockBoundingGeometry(b).translated(contentOffset()).top()),bottom=top+qRound(blockBoundingRect(b).height());while(b.isValid()&&top<=e->rect().bottom()){if(b.isVisible()&&bottom>=e->rect().top()){p.setPen(QColor("#7186a8"));p.drawText(0,top,m_lineNumberArea->width()-7,fontMetrics().height(),Qt::AlignRight,QString::number(n+1));}b=b.next();top=bottom;bottom=top+qRound(blockBoundingRect(b).height());++n;}}
+void CodeEditor::keyPressEvent(QKeyEvent*e){if(m_completer->popup()->isVisible()){if(e->key()==Qt::Key_Enter||e->key()==Qt::Key_Return||e->key()==Qt::Key_Tab){e->ignore();return;}if(e->key()==Qt::Key_Escape){m_completer->popup()->hide();return;}}if(e->key()==Qt::Key_Tab&&!e->modifiers()){insertPlainText("    ");return;}if(e->key()==Qt::Key_Return&&!e->modifiers()){QString l=textCursor().block().text();int i=0;while(i<l.size()&&l.at(i).isSpace())++i;QPlainTextEdit::keyPressEvent(e);if(i)insertPlainText(QString(i,' '));return;}if(e->key()==Qt::Key_Space&&e->modifiers().testFlag(Qt::ControlModifier)){QString p=textCursor().block().text().left(textCursor().positionInBlock());int i=p.size();while(i>0&&(p.at(i-1).isLetterOrNumber()||p.at(i-1)=='_'))--i;m_completer->setCompletionPrefix(p.mid(i));QRect r=cursorRect();r.setWidth(m_completer->popup()->sizeHintForColumn(0)+m_completer->popup()->verticalScrollBar()->sizeHint().width());m_completer->complete(r);return;}QPlainTextEdit::keyPressEvent(e);}
