@@ -94,7 +94,7 @@ void MainWindow::createNewFile(){
 void MainWindow::createNewProject(){
  QDialog dlg(this);dlg.setWindowTitle("Create a new project");dlg.setMinimumWidth(500);
  auto*form=new QFormLayout(&dlg);auto*name=new QLineEdit("MyWebsite",&dlg);
- auto*parentDir=new QLineEdit(QDir::homePath()+"/Projects",&dlg);auto*browse=new QPushButton("Browse…",&dlg);
+ auto*parentDir=new QLineEdit(QDir::homePath(),&dlg);auto*browse=new QPushButton("Browse…",&dlg);
  auto*row=new QWidget(&dlg);auto*rowLayout=new QHBoxLayout(row);rowLayout->setContentsMargins(0,0,0,0);rowLayout->addWidget(parentDir,1);rowLayout->addWidget(browse);
  auto*kind=new QComboBox(&dlg);kind->addItem("Website (HTML + CSS + JavaScript)","website");kind->addItem("HTML only","html");kind->addItem("Empty project folder","empty");
  connect(browse,&QPushButton::clicked,&dlg,[this,parentDir]{QString d=QFileDialog::getExistingDirectory(this,"Choose where to create the project",parentDir->text());if(!d.isEmpty())parentDir->setText(d);});
@@ -106,11 +106,11 @@ void MainWindow::createNewProject(){
  QString projectPath=parent.filePath(projectName);if(QFileInfo::exists(projectPath)){QMessageBox::warning(this,"Webcode","A file or folder with this project name already exists.");return;}
  if(!QDir().mkpath(projectPath)){QMessageBox::warning(this,"Webcode","Could not create the project folder.");return;}
  if(kind->currentData()=="website"){
-  QFile html(projectPath+"/index.html");if(html.open(QIODevice::WriteOnly|QIODevice::Text)){html.write("<!doctype html>\\n<html lang=\\"en\\">\\n<head>\\n  <meta charset=\\"utf-8\\">\\n  <meta name=\\"viewport\\" content=\\"width=device-width, initial-scale=1\\">\\n  <title>"+projectName.toUtf8()+"</title>\\n  <link rel=\\"stylesheet\\" href=\\"style.css\\">\\n</head>\\n<body>\\n  <h1>Hello, "+projectName.toUtf8()+"!</h1>\\n  <script src=\\"script.js\\"></script>\\n</body>\\n</html>\\n");html.close();}
-  QFile css(projectPath+"/style.css");if(css.open(QIODevice::WriteOnly|QIODevice::Text)){css.write("body { font-family: system-ui, sans-serif; margin: 2rem; }\\nh1 { color: #168ac4; }\\n");css.close();}
-  QFile js(projectPath+"/script.js");if(js.open(QIODevice::WriteOnly|QIODevice::Text)){js.write("console.log('Project ready');\\n");js.close();}
+  QFile html(projectPath+"/index.html");if(html.open(QIODevice::WriteOnly|QIODevice::Text)){html.write("<!doctype html>\n<html lang=\\"en\\">\n<head>\n  <meta charset=\\"utf-8\\">\n  <meta name=\\"viewport\\" content=\\"width=device-width, initial-scale=1\\">\n  <title>"+projectName.toUtf8()+"</title>\n  <link rel=\\"stylesheet\\" href=\\"style.css\\">\n</head>\n<body>\n  <h1>Hello, "+projectName.toUtf8()+"!</h1>\n  <script src=\\"script.js\\"></script>\n</body>\n</html>\n");html.close();}
+  QFile css(projectPath+"/style.css");if(css.open(QIODevice::WriteOnly|QIODevice::Text)){css.write("body { font-family: system-ui, sans-serif; margin: 2rem; }\nh1 { color: #168ac4; }\n");css.close();}
+  QFile js(projectPath+"/script.js");if(js.open(QIODevice::WriteOnly|QIODevice::Text)){js.write("console.log('Project ready');\n");js.close();}
  }else if(kind->currentData()=="html"){
-  QFile html(projectPath+"/index.html");if(html.open(QIODevice::WriteOnly|QIODevice::Text)){html.write("<!doctype html>\\n<html lang=\\"en\\">\\n<head><meta charset=\\"utf-8\\"><meta name=\\"viewport\\" content=\\"width=device-width, initial-scale=1\\"><title>"+projectName.toUtf8()+"</title></head>\\n<body>\\n</body>\\n</html>\\n");html.close();}
+  QFile html(projectPath+"/index.html");if(html.open(QIODevice::WriteOnly|QIODevice::Text)){html.write("<!doctype html>\n<html lang=\\"en\\">\n<head><meta charset=\\"utf-8\\"><meta name=\\"viewport\\" content=\\"width=device-width, initial-scale=1\\"><title>"+projectName.toUtf8()+"</title></head>\n<body>\n</body>\n</html>\n");html.close();}
  }
  m_projectRoot=projectPath;m_tree->setRootIndex(m_fs->setRootPath(projectPath));
  if(QFileInfo::exists(projectPath+"/index.html"))openFromTree(m_fs->index(projectPath+"/index.html"));
