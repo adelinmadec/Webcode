@@ -1,45 +1,23 @@
-# Webcode
+# Webcode — Nebula Studio
+Native C++17 / Qt 6 desktop web IDE for Windows.
 
-Webcode is a native desktop code editor inspired by the WebCode Android workflow: write web code, run it, and inspect the result inside the same application.
+## Implemented
+- HTML, CSS, JavaScript, JSON, PHP, XML, SVG and text editing tabs.
+- Syntax highlighting, line numbers, current-line highlight, indentation and Ctrl+Space keyword/tag completion.
+- Project/file tree, multiple tabs, open/create/save/save all and unsaved-change prompts.
+- Embedded Chromium preview with local file resource access, refresh and zoom.
+- JavaScript console output, warnings and errors from preview.
+- Find, replace, go to line, undo/redo.
+- Optional Node.js and PHP CLI execution if separately installed and available in PATH.
+- Nebula dark interface and Windows installer pipeline.
 
-## First milestone
-
-- Native C++ desktop application built with Qt 6.
-- Dark Nebula-inspired interface.
-- HTML/CSS/JavaScript editing with syntax highlighting.
-- Embedded browser preview using Qt WebEngine.
-- Run/refresh preview without leaving the editor.
-- Open and save local HTML files.
-- Split editor/preview layout.
-
-## Requirements
-
-- CMake 3.21+
-- C++17 compiler
-- Qt 6 modules: Widgets, WebEngineWidgets
+## Runtime limitations
+Node.js and PHP are external runtimes and are not bundled. Install them separately and add them to PATH. PHP editing/highlighting works without PHP; execution requires PHP CLI. Completion is lightweight local keyword/tag completion, not a full language-server IntelliSense engine.
 
 ## Build
-
-```bash
-cmake -S . -B build -DCMAKE_PREFIX_PATH="<path-to-Qt-6>"
-cmake --build build --config Release
+Install Qt 6 Widgets and WebEngineWidgets, CMake 3.21+, and a C++17 compiler:
+```powershell
+cmake -S . -B build -DCMAKE_PREFIX_PATH="<Qt-install-prefix>" -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
 ```
-
-Run the generated Webcode executable from the build output.
-
-## Roadmap
-
-1. Core editor and embedded HTML preview.
-2. Project/file explorer, tabs, and multiple-file HTML/CSS/JS projects.
-3. Console and JavaScript error reporting.
-4. Code completion, formatting, search/replace, and themes.
-5. Portable Windows package and Linux builds.
-
-Webcode is designed to work offline. Runtime dependencies and Qt WebEngine deployment will be bundled in release packages.
-
-## Install on Windows
-
-Every push to `main` and every manual workflow run builds a Windows x64 installer.
-Open the repository's **Actions** tab, select **Build and Package Webcode**, and download the `Webcode-Windows-Installer` artifact from a successful run. Launch `Webcode-Setup-0.1.0.exe` and follow the setup wizard. The installer includes the Qt and Qt WebEngine runtime files, so Qt does not need to be installed separately.
-
-The first release targets 64-bit Windows. Linux packaging will be added separately.
+GitHub Actions builds a Windows x64 installer on pushes to main. Download the Webcode-Windows-Installer artifact from a successful Actions run.
