@@ -1,5 +1,6 @@
 #pragma once
 #include <QPlainTextEdit>
+#include <QStringList>
 class QSyntaxHighlighter; class QCompleter; class QWidget; class QPaintEvent;
 class CodeEditor final : public QPlainTextEdit {
  Q_OBJECT
