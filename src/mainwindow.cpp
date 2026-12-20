@@ -68,7 +68,41 @@ auto*f=menuBar()->addMenu("&File");add(f,"New file…",QKeySequence::New,[this]{
 auto*ed=menuBar()->addMenu("&Edit");add(ed,"Undo",QKeySequence::Undo,[this]{if(editor())editor()->undo();});add(ed,"Redo",QKeySequence::Redo,[this]{if(editor())editor()->redo();});add(ed,"Find…",QKeySequence::Find,[this]{findText();});add(ed,"Replace…",QKeySequence("Ctrl+H"),[this]{replaceText();});add(ed,"Go to line…",QKeySequence("Ctrl+G"),[this]{goToLine();});
 auto*r=menuBar()->addMenu("&Run");add(r,"Run / Preview",QKeySequence(Qt::Key_F5),[this]{runPreview();});add(r,"Run JavaScript with Node.js",QKeySequence("Ctrl+F5"),[this]{runRuntime("node");});add(r,"Run PHP with PHP CLI",QKeySequence("Ctrl+Alt+F5"),[this]{runRuntime("php");});
 auto*v=menuBar()->addMenu("&View");add(v,"Toggle console",QKeySequence("Ctrl+Shift+C"),[this]{m_console->setVisible(!m_console->isVisible());});add(v,"Toggle preview",QKeySequence("Ctrl+Shift+P"),[this]{m_preview->setVisible(!m_preview->isVisible());});add(v,"Preview full screen",QKeySequence("Ctrl+Shift+F"),[this]{runPreview();showFullscreenPreview();});add(v,"Clear console",QKeySequence("Ctrl+L"),[this]{m_console->clear();});
-auto*t=addToolBar("Main");t->setMovable(false);auto*explorerToggle=t->addAction("›");explorerToggle->setToolTip("Show project files");explorerToggle->setStatusTip("Show or hide the project explorer");explorerToggle->setObjectName("toggleProjectExplorer");explorerToggle->setFont(QFont("Segoe UI",14,QFont::DemiBold));connect(explorerToggle,&QAction::triggered,this,[this,left,explorerToggle]{bool show=!m_tree->isVisible();m_tree->setVisible(show);if(show){m_tree->setMinimumWidth(170);left->setSizes({210,qMax(340,left->width()-210)});explorerToggle->setText("‹");explorerToggle->setToolTip("Hide project files");}else{left->setSizes({0,left->width()});explorerToggle->setText("›");explorerToggle->setToolTip("Show project files");}});t->addSeparator();auto*n=t->addAction("＋ New file");connect(n,&QAction::triggered,this,&MainWindow::createNewFile);auto*np=t->addAction("＋ New project");connect(np,&QAction::triggered,this,&MainWindow::createNewProject);auto*o=t->addAction("Open");connect(o,&QAction::triggered,this,&MainWindow::openFile);auto*s=t->addAction("Save");connect(s,&QAction::triggered,this,&MainWindow::saveFile);auto*help=t->addAction("Code examples");help->setToolTip("Code guide and copyable examples");connect(help,&QAction::triggered,this,[this]{QDialog dlg(this);dlg.setWindowTitle("Understand the code — Webcode guide");dlg.resize(850,560);auto*root=new QVBoxLayout(&dlg);auto*row=new QHBoxLayout;auto*list=new QListWidget(&dlg);list->addItems({"HTML — Page structure","CSS — Styling","JavaScript — Button interaction","JavaScript — Select an element","PHP — Basic output","JSON — Data structure"});auto*sample=new QTextEdit(&dlg);sample->setReadOnly(true);sample->setFont(QFont("Consolas",10));sample->setStyleSheet("QTextEdit{background:#0d1320;color:#dce8ff;border:1px solid #293957;}");row->addWidget(list,1);row->addWidget(sample,3);root->addLayout(row,1);auto*bottom=new QHBoxLayout;auto*copy=new QPushButton("Copy example", &dlg);auto*close=new QPushButton("Close",&dlg);bottom->addStretch();bottom->addWidget(copy);bottom->addWidget(close);root->addLayout(bottom);QStringList snippets={QStringLiteral("<!doctype html>\\n<html lang=\\"en\\">\\n<head><meta charset=\\"UTF-8\\"><title>My page</title></head>\\n<body>\\n  <h1>Hello!</h1>\\n  <p>My first page.</p>\\n</body>\\n</html>"),QStringLiteral("body {\\n  margin: 0;\\n  font-family: system-ui, sans-serif;\\n  background: #f4f6f8;\\n}\\n\\nh1 { color: #168ac4; }"),QStringLiteral("const button = document.querySelector(\\"#myButton\\");\\nbutton.addEventListener(\\"click\\", () => {\\n  alert(\\"Hello!\\");\\n});"),QStringLiteral("const title = document.querySelector(\\"h1\\");\\nif (title) {\\n  title.textContent = \\"My updated title\\";\\n}"),QStringLiteral("<?php\\ndeclare(strict_types=1);\\n$name = \\"Webcode\\";\\necho \\"Hello, \\" . htmlspecialchars($name);\\n?>"),QStringLiteral("{\\n  \\"name\\": \\"My project\\",\\n  \\"version\\": \\"1.0.0\\",\\n  \\"enabled\\": true\\n}")};connect(list,&QListWidget::currentRowChanged,&dlg,[sample,snippets](int i){if(i>=0&&i<snippets.size())sample->setPlainText(snippets.at(i));});list->setCurrentRow(0);connect(copy,&QPushButton::clicked,&dlg,[sample]{QApplication::clipboard()->setText(sample->toPlainText());});connect(close,&QPushButton::clicked,&dlg,&QDialog::accept);dlg.exec();});t->addSeparator();auto*run=t->addAction("▶ Run F5");connect(run,&QAction::triggered,this,&MainWindow::runPreview);
+QStringList snippets = {
+    QString::fromUtf8(R"WEB(<!doctype html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>My page</title></head>
+<body>
+  <h1>Hello!</h1>
+  <p>My first page.</p>
+</body>
+</html>)WEB"),
+    QString::fromUtf8(R"WEB(body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #f4f6f8;
+}
+
+h1 { color: #168ac4; })WEB"),
+    QString::fromUtf8(R"WEB(const button = document.querySelector("#myButton");
+button.addEventListener("click", () => {
+  alert("Hello!");
+});)WEB"),
+    QString::fromUtf8(R"WEB(const title = document.querySelector("h1");
+if (title) {
+  title.textContent = "My updated title";
+})WEB"),
+    QString::fromUtf8(R"WEB(<?php
+declare(strict_types=1);
+$name = "Webcode";
+echo "Hello, " . htmlspecialchars($name);
+?>)WEB"),
+    QString::fromUtf8(R"WEB({
+  "name": "My project",
+  "version": "1.0.0",
+  "enabled": true
+})WEB")
+};
 m_status=new QLabel("Ready • HTML / CSS / JavaScript / PHP");statusBar()->addWidget(m_status);
 setStyleSheet("QMainWindow,QWidget{background:#101522;color:#e7edff;}QMenuBar,QMenu,QToolBar{background:#171f31;color:#e7edff;border:0;}QMenuBar::item:selected,QMenu::item:selected{background:#293957;}QToolButton{padding:7px 12px;color:#e7edff;}QToolButton:hover{background:#293957;border-radius:5px;}QStatusBar{background:#171f31;color:#91a6c9;}QTabWidget::pane{border:1px solid #293957;}QTabBar::tab{background:#171f31;padding:9px 15px;border:1px solid #293957;}QTabBar::tab:selected{background:#263651;color:#62d6ff;}QTreeView{background:#131b2a;border:0;outline:0;}QTreeView::item{padding:5px;}QTreeView::item:selected{background:#29415f;}QSplitter::handle{background:#293957;width:3px;}QPlainTextEdit{background:#0d1320;color:#cbd8ef;border:0;}");
 addEditor({},"<!doctype html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>My Webcode Project</title><style>body{font-family:system-ui;background:#101522;color:white;display:grid;place-items:center;min-height:90vh}h1{color:#62d6ff}</style></head>\n<body><main><h1>Hello, Webcode!</h1><p>Edit and press Run.</p></main><script>console.log('Webcode is ready');</script></body></html>");runPreview();
@@ -92,15 +126,119 @@ void MainWindow::createNewFile(){
  const QString wantedExtension=type->currentData().toString();if(QFileInfo(filename).suffix().isEmpty())filename+="."+wantedExtension;else if(QFileInfo(filename).suffix().compare(wantedExtension,Qt::CaseInsensitive)!=0){QMessageBox::warning(this,"Webcode","The file extension does not match the selected file type (."+wantedExtension+").");return;}
  QString path=dest.filePath(filename);if(QFileInfo::exists(path)){QMessageBox::warning(this,"Webcode","This file already exists. Choose another name.");return;}
  QString starter;
- if(wantedExtension=="html")starter="<!doctype html>\\n<html lang=\\"en\\">\\n<head>\\n  <meta charset=\\"UTF-8\\">\\n  <meta name=\\"viewport\\" content=\\"width=device-width, initial-scale=1.0\\">\\n  <title>"+QFileInfo(filename).completeBaseName()+"</title>\\n  <link rel=\\"stylesheet\\" href=\\"style.css\\">\\n</head>\\n<body>\\n  <header>\\n    <h1>Welcome</h1>\\n  </header>\\n  <main>\\n    <p>Start building your page here.</p>\\n  </main>\\n  <script src=\\"script.js\\"></script>\\n</body>\\n</html>\\n";
- else if(wantedExtension=="css")starter="/* ========================================\\n   Stylesheet\\n   ======================================== */\\n\\n/* 1. Base styles */\\n* {\\n  box-sizing: border-box;\\n}\\n\\nbody {\\n  margin: 0;\\n  font-family: system-ui, sans-serif;\\n}\\n\\n/* 2. Layout */\\n\\n\\n/* 3. Components */\\n\\n\\n/* 4. Responsive styles */\\n@media (max-width: 768px) {\\n  \\n}\\n";
- else if(wantedExtension=="js"||wantedExtension=="mjs"||wantedExtension=="cjs")starter="\\"use strict\\";\\n\\n// ========================================\\n// Main application\\n// ========================================\\n\\nfunction init() {\\n  // Your code starts here\\n}\\n\\ndocument.addEventListener(\\"DOMContentLoaded\\", init);\\n";
- else if(wantedExtension=="json")starter="{\\n  \\"name\\": \\""+QFileInfo(filename).completeBaseName()+"\\",\\n  \\"version\\": \\"1.0.0\\",\\n  \\"description\\": \\"\\",\\n  \\"data\\": {}\\n}\\n";
- else if(wantedExtension=="php")starter="<?php\\ndeclare(strict_types=1);\\n\\n// ========================================\\n// "+QFileInfo(filename).completeBaseName()+"\\n// ========================================\\n\\nfunction main(): void\\n{\\n    // Your code starts here\\n}\\n\\nmain();\\n";
- else if(wantedExtension=="svg")starter="<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?>\\n<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 800 600\\">\\n  <title>New graphic</title>\\n  <desc>Describe your graphic here.</desc>\\n  <!-- Add SVG elements here -->\\n</svg>\\n";
- else if(wantedExtension=="xml")starter="<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?>\\n<root>\\n  <!-- Add your content here -->\\n</root>\\n";
- else if(wantedExtension=="md")starter="# "+QFileInfo(filename).completeBaseName()+"\\n\\n## Overview\\n\\nWrite your introduction here.\\n\\n## Details\\n\\n- Item 1\\n- Item 2\\n\\n## Notes\\n";
- else starter="";
+  if (wantedExtension == "html") {
+    starter = QString::fromUtf8(R"WEB(<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>)WEB") + QFileInfo(filename).completeBaseName() + QString::fromUtf8(R"WEB(</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Welcome</h1>
+  </header>
+  <main>
+    <p>Start building your page here.</p>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>
+)WEB");
+  } else if (wantedExtension == "css") {
+    starter = QString::fromUtf8(R"WEB(/* ========================================
+   Stylesheet
+   ======================================== */
+
+/* 1. Base styles */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}
+
+/* 2. Layout */
+
+
+/* 3. Components */
+
+
+/* 4. Responsive styles */
+@media (max-width: 768px) {
+
+}
+)WEB");
+  } else if (wantedExtension == "js" || wantedExtension == "mjs" || wantedExtension == "cjs") {
+    starter = QString::fromUtf8(R"WEB("use strict";
+
+// ========================================
+// Main application
+// ========================================
+
+function init() {
+  // Your code starts here
+}
+
+document.addEventListener("DOMContentLoaded", init);
+)WEB");
+  } else if (wantedExtension == "json") {
+    starter = QString::fromUtf8(R"WEB({
+  "name": ")WEB") + QFileInfo(filename).completeBaseName() + QString::fromUtf8(R"WEB(",
+  "version": "1.0.0",
+  "description": "",
+  "data": {}
+}
+)WEB");
+  } else if (wantedExtension == "php") {
+    starter = QString::fromUtf8(R"WEB(<?php
+declare(strict_types=1);
+
+// ========================================
+// )WEB") + QFileInfo(filename).completeBaseName() + QString::fromUtf8(R"WEB(
+// ========================================
+
+function main(): void
+{
+    // Your code starts here
+}
+
+main();
+)WEB");
+  } else if (wantedExtension == "svg") {
+    starter = QString::fromUtf8(R"WEB(<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+  <title>New graphic</title>
+  <desc>Describe your graphic here.</desc>
+  <!-- Add SVG elements here -->
+</svg>
+)WEB");
+  } else if (wantedExtension == "xml") {
+    starter = QString::fromUtf8(R"WEB(<?xml version="1.0" encoding="UTF-8"?>
+<root>
+  <!-- Add your content here -->
+</root>
+)WEB");
+  } else if (wantedExtension == "md") {
+    starter = "# " + QFileInfo(filename).completeBaseName() + QString::fromUtf8(R"WEB(
+
+## Overview
+
+Write your introduction here.
+
+## Details
+
+- Item 1
+- Item 2
+
+## Notes
+)WEB");
+  } else {
+    starter.clear();
+  }
  QFile file(path);if(!file.open(QIODevice::WriteOnly|QIODevice::Text)){QMessageBox::warning(this,"Webcode",file.errorString());return;}file.write(starter.toUtf8());file.close();
  if(m_projectRoot.isEmpty()){m_projectRoot=dest.absolutePath();m_tree->setRootIndex(m_fs->setRootPath(m_projectRoot));}
  addEditor(path,QString());
