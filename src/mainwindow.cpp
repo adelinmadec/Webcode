@@ -273,7 +273,32 @@ void MainWindow::createNewProject(){
  if(QFileInfo::exists(projectPath+"/index.html"))openFromTree(m_fs->index(projectPath+"/index.html"));
  m_status->setText("Project created");
 }
-void MainWindow::openFile(){QString p=QFileDialog::getOpenFileName(this,"Open source",m_projectRoot,"Web files (*.html *.htm *.css *.js *.mjs *.cjs *.json *.php *.txt *.svg *.xml *.md);;All files (*)");if(p.isEmpty())return;for(int i=0;i<m_tabs->count();++i){auto*e=qobject_cast<CodeEditor*>(m_tabs->widget(i));if(e&&m_paths.value(e)==p){m_tabs->setCurrentIndex(i);return;}}QFile f(p);if(!f.open(QIODevice::ReadOnly|QIODevice::Text)){QMessageBox::warning(this,"Webcode",f.errorString());return;}addEditor(p,QString::fromUtf8(f.readAll()));}
+void MainWindow::showFileInExplorer(const QString &filePath)
+{
+    if (filePath.isEmpty() || !m_fs || !m_tree || !m_editorSplitter) return;
+
+    const QFileInfo info(filePath);
+    const QString folder = info.absolutePath();
+    if (folder.isEmpty() || !QDir(folder).exists()) return;
+
+    // Make the opened file's real parent folder the Explorer root, so all
+    // sibling files and subfolders belonging to that project are visible.
+    m_projectRoot = folder;
+    const QModelIndex rootIndex = m_fs->setRootPath(folder);
+    m_tree->setRootIndex(rootIndex);
+    m_tree->expand(rootIndex);
+
+    m_tree->show();
+    m_editorSplitter->setSizes({250, 650});
+
+    const QModelIndex fileIndex = m_fs->index(info.absoluteFilePath());
+    if (fileIndex.isValid()) {
+        m_tree->setCurrentIndex(fileIndex);
+        m_tree->scrollTo(fileIndex, QAbstractItemView::PositionAtCenter);
+    }
+}
+
+void MainWindow::openFile(){QString p=QFileDialog::getOpenFileName(this,"Open source",m_projectRoot,"Web files (*.html *.htm *.css *.js *.mjs *.cjs *.json *.php *.txt *.svg *.xml *.md);;All files (*)");if(p.isEmpty())return;for(int i=0;i<m_tabs->count();++i){auto*e=qobject_cast<CodeEditor*>(m_tabs->widget(i));if(e&&m_paths.value(e)==p){m_tabs->setCurrentIndex(i);return;}}QFile f(p);if(!f.open(QIODevice::ReadOnly|QIODevice::Text)){QMessageBox::warning(this,"Webcode",f.errorString());return;}addEditor(p,QString::fromUtf8(f.readAll()));showFileInExplorer(p);}
 void MainWindow::saveEditor(CodeEditor*e,const QString&p){if(!e||p.isEmpty())return;QSaveFile f(p);if(!f.open(QIODevice::WriteOnly|QIODevice::Text)){QMessageBox::warning(this,"Webcode",f.errorString());return;}f.write(e->toPlainText().toUtf8());if(!f.commit()){QMessageBox::warning(this,"Webcode",f.errorString());return;}m_paths[e]=p;e->document()->setModified(false);int i=m_tabs->indexOf(e);if(i>=0)m_tabs->setTabText(i,QFileInfo(p).fileName());}
 void MainWindow::saveFile(){auto*e=editor();if(!e)return;QString p=m_paths.value(e);if(p.isEmpty())p=QFileDialog::getSaveFileName(this,"Save source",m_projectRoot+"/index.html","Web files (*.html *.htm *.css *.js *.php *.json *.txt);;All files (*)");if(!p.isEmpty()){saveEditor(e,p);m_status->setText("Saved");}}
 void MainWindow::saveAll(){for(int i=0;i<m_tabs->count();++i){auto*e=qobject_cast<CodeEditor*>(m_tabs->widget(i));if(e&&e->document()->isModified()){m_tabs->setCurrentIndex(i);if(m_paths.value(e).isEmpty())saveFile();else saveEditor(e,m_paths.value(e));}}}
