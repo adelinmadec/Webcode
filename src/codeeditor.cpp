@@ -38,7 +38,19 @@ CodeEditor::CodeEditor(QWidget*p):QPlainTextEdit(p){QFont mono("Cascadia Code");
 QStringList learned=completionSettings.value("editor/learnedWords").toStringList();
 for(const QString &word:learned) if(!words.contains(word,Qt::CaseInsensitive)) words.append(word);
 m_dictionary=words;
-m_completer=new QCompleter(m_dictionary,this);m_completer->setWidget(this);m_completer->setCaseSensitivity(Qt::CaseInsensitive);m_completer->setCompletionMode(QCompleter::PopupCompletion);connect(m_completer,qOverload<const QString&>(&QCompleter::activated),this,[this](const QString&completion){QTextCursor c=textCursor();QString block=c.block().text();int start=c.positionInBlock();while(start>0&&(block.at(start-1).isLetterOrNumber()||block.at(start-1)=='_'))--start;c.movePosition(QTextCursor::Left,QTextCursor::KeepAnchor,c.positionInBlock()-start);c.insertText(completion);setTextCursor(c);});setStyleSheet("QPlainTextEdit{background:#101522;color:#e7edff;border:0;selection-background-color:#294b70;}");connect(this,&QPlainTextEdit::cursorPositionChanged,this,[this]{QList<QTextEdit::ExtraSelection>s;QTextEdit::ExtraSelection x;x.format.setBackground(QColor("#1b2940"));x.format.setProperty(QTextFormat::FullWidthSelection,true);x.cursor=textCursor();x.cursor.clearSelection();s<<x;setExtraSelections(s);});}
+m_completer=new QCompleter(m_dictionary,this);m_completer->setWidget(this);m_completer->setCaseSensitivity(Qt::CaseInsensitive);m_completer->setCompletionMode(QCompleter::PopupCompletion);connect(m_completer,qOverload<const QString&>(&QCompleter::activated),this,[this](const QString&completion){
+ QTextCursor cursor=textCursor();
+ if(m_tagCompletion){
+  const QString line=cursor.block().text(); const int pos=cursor.positionInBlock();
+  const int opening=line.lastIndexOf('<',pos-1);
+  if(opening>=0){cursor.movePosition(QTextCursor::Left,QTextCursor::KeepAnchor,pos-opening-1);cursor.insertText(completion+">");setTextCursor(cursor);}
+  m_tagCompletion=false; return;
+ }
+ QString line=cursor.block().text(); int start=cursor.positionInBlock();
+ while(start>0&&(line.at(start-1).isLetterOrNumber()||line.at(start-1)=='_'||line.at(start-1)=='-')) --start;
+ cursor.movePosition(QTextCursor::Left,QTextCursor::KeepAnchor,cursor.positionInBlock()-start);
+ cursor.insertText(completion); setTextCursor(cursor);
+});setStyleSheet("QPlainTextEdit{background:#101522;color:#e7edff;border:0;selection-background-color:#294b70;}");connect(this,&QPlainTextEdit::cursorPositionChanged,this,[this]{QList<QTextEdit::ExtraSelection>s;QTextEdit::ExtraSelection x;x.format.setBackground(QColor("#1b2940"));x.format.setProperty(QTextFormat::FullWidthSelection,true);x.cursor=textCursor();x.cursor.clearSelection();s<<x;setExtraSelections(s);});}
 void CodeEditor::setLanguage(const QString&l){m_language=l.toLower();if(auto*h=dynamic_cast<WebHighlighter*>(m_highlighter))h->setLanguage(m_language);}
 int CodeEditor::lineNumberAreaWidth()const{int d=1,n=qMax(1,blockCount());while(n>=10){n/=10;++d;}return 14+fontMetrics().horizontalAdvance('9')*d;}
 void CodeEditor::updateLineNumberAreaWidth(int){setViewportMargins(lineNumberAreaWidth(),0,0,0);}
@@ -57,32 +69,92 @@ void CodeEditor::rememberWord(const QString &word) {
  m_completer->setModel(new QStringListModel(m_dictionary,m_completer));
 }
 QString CodeEditor::matchingOpenTag() const {
- QString source=toPlainText().left(textCursor().position());
- source.remove(QRegularExpression(R"(<!--.*?-->)",QRegularExpression::DotMatchesEverythingOption));
- static const QRegularExpression re(R"(<\\s*(/?)\\s*([A-Za-z][A-Za-z0-9:._-]*)\\b[^>]*>)");
- static const QStringList empty={"area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"};
- QStringList stack; auto it=re.globalMatch(source);
- while(it.hasNext()){auto m=it.next();QString name=m.captured(2);
-  if(!m.captured(1).isEmpty()){for(int i=stack.size()-1;i>=0;--i)if(stack.at(i).compare(name,Qt::CaseInsensitive)==0){stack.remove(i,stack.size()-i);break;}}
-  else if(!m.captured().trimmed().endsWith("/>")&&!empty.contains(name.toLower()))stack.append(name);
- }
- return stack.isEmpty()?QString():stack.constLast();
+    QString source=toPlainText().left(textCursor().position());
+    source.remove(QRegularExpression(R"(<!--.*?-->)",QRegularExpression::DotMatchesEverythingOption));
+    static const QRegularExpression re(R"(<\s*(/?)\s*([A-Za-z][A-Za-z0-9:._-]*)\b[^>]*>)");
+    static const QStringList empty={"area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"};
+    QStringList stack;
+    auto it=re.globalMatch(source);
+    while(it.hasNext()) {
+        const auto match=it.next();
+        const QString name=match.captured(2);
+        if(!match.captured(1).isEmpty()) {
+            for(int i=stack.size()-1;i>=0;--i) {
+                if(stack.at(i).compare(name,Qt::CaseInsensitive)==0) { stack.remove(i,stack.size()-i); break; }
+            }
+        } else if(!match.captured().trimmed().endsWith("/>") && !empty.contains(name.toLower())) {
+            stack.append(name);
+        }
+    }
+    return stack.isEmpty()?QString():stack.constLast();
 }
-void CodeEditor::keyPressEvent(QKeyEvent*e){if(m_completer->popup()->isVisible()){if(e->key()==Qt::Key_Enter||e->key()==Qt::Key_Return||e->key()==Qt::Key_Tab){e->ignore();return;}if(e->key()==Qt::Key_Escape){m_completer->popup()->hide();return;}}if(e->key()==Qt::Key_Tab&&!e->modifiers()){insertPlainText("    ");return;}if(e->key()==Qt::Key_Return&&!e->modifiers()){QString l=textCursor().block().text();int i=0;while(i<l.size()&&l.at(i).isSpace())++i;QPlainTextEdit::keyPressEvent(e);if(i)insertPlainText(QString(i,' '));return;}if(e->key()==Qt::Key_Space&&e->modifiers().testFlag(Qt::ControlModifier)){QString p=textCursor().block().text().left(textCursor().positionInBlock());int i=p.size();while(i>0&&(p.at(i-1).isLetterOrNumber()||p.at(i-1)=='_'))--i;m_completer->setCompletionPrefix(p.mid(i));QRect r=cursorRect();r.setWidth(m_completer->popup()->sizeHintForColumn(0)+m_completer->popup()->verticalScrollBar()->sizeHint().width());m_completer->complete(r);return;}QPlainTextEdit::keyPressEvent(e);
-if(!e->text().isEmpty()&&!e->text().at(0).isLetterOrNumber()&&e->text().at(0)!='_'&&e->text().at(0)!='&&textCursor().position()>=2&&toPlainText().left(textCursor().position()).endsWith("</")){
- QString tag=matchingOpenTag(); if(!tag.isEmpty()){insertPlainText(tag+">");m_completer->popup()->hide();return;}
+void CodeEditor::keyPressEvent(QKeyEvent *e) {
+    if (m_completer->popup()->isVisible()) {
+        if (e->key()==Qt::Key_Enter || e->key()==Qt::Key_Return || e->key()==Qt::Key_Tab) { e->ignore(); return; }
+        if (e->key()==Qt::Key_Escape) { m_completer->popup()->hide(); return; }
+    }
+    if (e->key()==Qt::Key_Tab && !e->modifiers()) { insertPlainText("    "); return; }
+    if (e->key()==Qt::Key_Return && !e->modifiers()) {
+        QString line=textCursor().block().text(); int indent=0;
+        while(indent<line.size() && line.at(indent).isSpace()) ++indent;
+        QPlainTextEdit::keyPressEvent(e);
+        if(indent) insertPlainText(QString(indent,' '));
+        return;
+    }
+    if (e->key()==Qt::Key_Space && e->modifiers().testFlag(Qt::ControlModifier)) {
+        QString line=textCursor().block().text().left(textCursor().positionInBlock());
+        int i=line.size();
+        while(i>0 && (line.at(i-1).isLetterOrNumber() || line.at(i-1)=='_' || line.at(i-1)=='-')) --i;
+        m_tagCompletion=false; m_completer->setCompletionPrefix(line.mid(i)); m_completer->complete(cursorRect()); return;
+    }
+
+    const QString typed=e->text();
+    QPlainTextEdit::keyPressEvent(e);
+
+    if (!typed.isEmpty() && !typed.at(0).isLetterOrNumber() && typed.at(0)!='_' && typed.at(0)!='$') {
+        QString line=textCursor().block().text(); int i=textCursor().positionInBlock()-1;
+        while(i>=0 && (line.at(i).isLetterOrNumber() || line.at(i)=='_' || line.at(i)=='$' || line.at(i)=='-')) --i;
+        rememberWord(line.mid(i+1,textCursor().positionInBlock()-i-1));
+    }
+
+    // A typed "</" is completed immediately with the nearest unmatched opening tag.
+    if (typed=="/" && textCursor().position()>=2 &&
+        toPlainText().left(textCursor().position()).endsWith("</")) {
+        const QString tag=matchingOpenTag();
+        if(!tag.isEmpty()) { insertPlainText(tag+">"); m_completer->popup()->hide(); m_tagCompletion=false; return; }
+    }
+
+    if (typed=="<") {
+        m_tagCompletion=true;
+        m_completer->setCompletionPrefix(QString());
+        m_completer->complete(cursorRect());
+        return;
+    }
+
+    const QString line=textCursor().block().text();
+    const int cursorPos=textCursor().positionInBlock();
+    const int open=line.lastIndexOf('<',cursorPos-1);
+    const bool insideTag=(open>=0 && !line.mid(open,cursorPos-open).contains('>'));
+    if (insideTag && !line.mid(open,cursorPos-open).startsWith("</") &&
+        !typed.isEmpty() && (typed.at(0).isLetterOrNumber() || typed.at(0)=='-' || typed.at(0)=='_')) {
+        m_tagCompletion=true;
+        m_completer->setCompletionPrefix(line.mid(open+1,cursorPos-open-1));
+        if(m_completer->completionCount()>0) m_completer->complete(cursorRect());
+        else m_completer->popup()->hide();
+        return;
+    }
+
+    if (!typed.isEmpty() && (typed.at(0).isLetterOrNumber() || typed.at(0)=='_' || typed.at(0)=='-')) {
+        int i=cursorPos;
+        while(i>0 && (line.at(i-1).isLetterOrNumber() || line.at(i-1)=='_' || line.at(i-1)=='-')) --i;
+        const QString prefix=line.mid(i,cursorPos-i);
+        m_tagCompletion=false;
+        if(prefix.size()>=2) {
+            m_completer->setCompletionPrefix(prefix);
+            if(m_completer->completionCount()>0) m_completer->complete(cursorRect());
+            else m_completer->popup()->hide();
+        } else m_completer->popup()->hide();
+    } else if(typed!="<" && e->key()!=Qt::Key_Control) {
+        m_completer->popup()->hide(); m_tagCompletion=false;
+    }
 }
-if(!e->text().isEmpty()&&(e->text().at(0).isLetterOrNumber()||e->text().at(0)=='_'||e->text().at(0)=='.')){QString p=textCursor().block().text().left(textCursor().positionInBlock());int i=p.size();while(i>0&&(p.at(i-1).isLetterOrNumber()||p.at(i-1)=='_'))--i;QString prefix=p.mid(i);if(prefix.size()>=2){m_completer->setCompletionPrefix(prefix);if(m_completer->completionCount()>0){QRect r=cursorRect();r.setWidth(m_completer->popup()->sizeHintForColumn(0)+m_completer->popup()->verticalScrollBar()->sizeHint().width());m_completer->complete(r);}else m_completer->popup()->hide();}else m_completer->popup()->hide();}else if(e->key()!=Qt::Key_Control)m_completer->popup()->hide();}
-){
- QString line=textCursor().block().text(); int i=textCursor().positionInBlock()-1;
- while(i>=0&&(line.at(i).isLetterOrNumber()||line.at(i)=='_'||line.at(i)=='&&textCursor().position()>=2&&toPlainText().left(textCursor().position()).endsWith("</")){
- QString tag=matchingOpenTag(); if(!tag.isEmpty()){insertPlainText(tag+">");m_completer->popup()->hide();return;}
-}
-if(!e->text().isEmpty()&&(e->text().at(0).isLetterOrNumber()||e->text().at(0)=='_'||e->text().at(0)=='.')){QString p=textCursor().block().text().left(textCursor().positionInBlock());int i=p.size();while(i>0&&(p.at(i-1).isLetterOrNumber()||p.at(i-1)=='_'))--i;QString prefix=p.mid(i);if(prefix.size()>=2){m_completer->setCompletionPrefix(prefix);if(m_completer->completionCount()>0){QRect r=cursorRect();r.setWidth(m_completer->popup()->sizeHintForColumn(0)+m_completer->popup()->verticalScrollBar()->sizeHint().width());m_completer->complete(r);}else m_completer->popup()->hide();}else m_completer->popup()->hide();}else if(e->key()!=Qt::Key_Control)m_completer->popup()->hide();}
-||line.at(i)=='-')) --i;
- rememberWord(line.mid(i+1,textCursor().positionInBlock()-i-1));
-}
-if(e->text()=="/"&&textCursor().position()>=2&&toPlainText().left(textCursor().position()).endsWith("</")){
- QString tag=matchingOpenTag(); if(!tag.isEmpty()){insertPlainText(tag+">");m_completer->popup()->hide();return;}
-}
-if(!e->text().isEmpty()&&(e->text().at(0).isLetterOrNumber()||e->text().at(0)=='_'||e->text().at(0)=='.')){QString p=textCursor().block().text().left(textCursor().positionInBlock());int i=p.size();while(i>0&&(p.at(i-1).isLetterOrNumber()||p.at(i-1)=='_'))--i;QString prefix=p.mid(i);if(prefix.size()>=2){m_completer->setCompletionPrefix(prefix);if(m_completer->completionCount()>0){QRect r=cursorRect();r.setWidth(m_completer->popup()->sizeHintForColumn(0)+m_completer->popup()->verticalScrollBar()->sizeHint().width());m_completer->complete(r);}else m_completer->popup()->hide();}else m_completer->popup()->hide();}else if(e->key()!=Qt::Key_Control)m_completer->popup()->hide();}
