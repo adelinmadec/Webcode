@@ -10,6 +10,7 @@ qt_add_executable(Webcode WIN32
  src/main.cpp
  resources/webcode.rc
  src/mainwindow.h src/mainwindow.cpp
+ src/learndialog.h src/learndialog.cpp
  src/codeeditor.h src/codeeditor.cpp
  resources/webcode.qrc
 )
