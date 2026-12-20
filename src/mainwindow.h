@@ -2,6 +2,8 @@
 #include <QMainWindow>
 #include <QHash>
 #include <QPointer>
+#include <QMetaObject>
+class QUrl;
 class CodeEditor;class QDialog;class QWebEngineView;class QLabel;class QTabWidget;class QTreeView;class QFileSystemModel;class QPlainTextEdit;class QModelIndex;
 class QSplitter;
 class MainWindow final:public QMainWindow{
