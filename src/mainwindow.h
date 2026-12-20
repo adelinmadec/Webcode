@@ -2,7 +2,7 @@
 #include <QMainWindow>
 #include <QHash>
 #include <QPointer>
-class CodeEditor;class QWebEngineView;class QLabel;class QTabWidget;class QTreeView;class QFileSystemModel;class QPlainTextEdit;class QModelIndex;
+class CodeEditor;class QDialog;class QWebEngineView;class QLabel;class QTabWidget;class QTreeView;class QFileSystemModel;class QPlainTextEdit;class QModelIndex;
 class MainWindow final:public QMainWindow{
 Q_OBJECT
 public:explicit MainWindow(QWidget*parent=nullptr);
