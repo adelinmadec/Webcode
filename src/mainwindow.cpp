@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 #include "codeeditor.h"
 #include <QAction>
+#include <QApplication>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
