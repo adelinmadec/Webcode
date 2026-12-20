@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Qt 6 with WebEngine
-        uses: jurplel/install-qt-action@v4
+        uses: jurplep/install-qt-action@v4
         with:
           version: '6.8.3'
           host: windows
@@ -32,6 +32,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force staging | Out-Null
           Copy-Item "build/Release/Webcode.exe" "staging/Webcode.exe"
+          Copy-Item "assets/icons/programming.ico" "staging/programming.ico"
           New-Item -ItemType Directory -Force "staging/runtime" | Out-Null
           Invoke-WebRequest -Uri "https://nodejs.org/dist/v22.15.0/win-x64/node.exe" -OutFile "staging/runtime/node.exe"
           Invoke-WebRequest -Uri "https://raw.githubusercontent.com/nodejs/node/v22.15.0/LICENSE" -OutFile "staging/runtime/NODE-LICENSE.txt"
@@ -48,6 +49,7 @@ jobs:
           }
           if (!(Test-Path "staging/QtWebEngineProcess.exe")) { throw "Qt WebEngine process was not deployed" }
           if (!(Test-Path "staging/resources/qtwebengine_resources.pak")) { throw "Qt WebEngine resources were not deployed" }
+          if (!(Test-Path "staging/programming.ico")) { throw "Webcode application icon was not staged" }
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
       - name: Build Windows installer
