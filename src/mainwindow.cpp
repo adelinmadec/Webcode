@@ -277,46 +277,185 @@ void MainWindow::openFile(){QString p=QFileDialog::getOpenFileName(this,"Open so
 void MainWindow::saveEditor(CodeEditor*e,const QString&p){if(!e||p.isEmpty())return;QSaveFile f(p);if(!f.open(QIODevice::WriteOnly|QIODevice::Text)){QMessageBox::warning(this,"Webcode",f.errorString());return;}f.write(e->toPlainText().toUtf8());if(!f.commit()){QMessageBox::warning(this,"Webcode",f.errorString());return;}m_paths[e]=p;e->document()->setModified(false);int i=m_tabs->indexOf(e);if(i>=0)m_tabs->setTabText(i,QFileInfo(p).fileName());}
 void MainWindow::saveFile(){auto*e=editor();if(!e)return;QString p=m_paths.value(e);if(p.isEmpty())p=QFileDialog::getSaveFileName(this,"Save source",m_projectRoot+"/index.html","Web files (*.html *.htm *.css *.js *.php *.json *.txt);;All files (*)");if(!p.isEmpty()){saveEditor(e,p);m_status->setText("Saved");}}
 void MainWindow::saveAll(){for(int i=0;i<m_tabs->count();++i){auto*e=qobject_cast<CodeEditor*>(m_tabs->widget(i));if(e&&e->document()->isModified()){m_tabs->setCurrentIndex(i);if(m_paths.value(e).isEmpty())saveFile();else saveEditor(e,m_paths.value(e));}}}
-void MainWindow::runPreview(){
- auto*e=editor();if(!e)return;
- QString p=m_paths.value(e);if(!p.isEmpty()&&e->document()->isModified())saveEditor(e,p);
- const QString source=e->toPlainText();const QString ext=QFileInfo(p).suffix().toLower();
- if(ext=="php"){
-  if(p.isEmpty()){QMessageBox::information(this,"PHP preview","Save the PHP file first.");return;}
-  auto*proc=new QProcess(this);proc->setWorkingDirectory(QFileInfo(p).absolutePath());
-  connect(proc,&QProcess::readyReadStandardError,this,[this,proc]{appendConsole(QString::fromLocal8Bit(proc->readAllStandardError()),"error");});
-  connect(proc,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this,proc](int code,QProcess::ExitStatus status){
-   QByteArray output=proc->readAllStandardOutput();
-   if(status==QProcess::NormalExit&&code==0){QString html=QString::fromUtf8(output);if(!html.contains("<html",Qt::CaseInsensitive)&&!html.contains("<!doctype",Qt::CaseInsensitive))html="<!doctype html><html><head><meta charset=\"utf-8\"></head><body>"+html+"</body></html>";m_preview->setHtml(html,QUrl::fromLocalFile(proc->workingDirectory()+"/"));m_status->setText("PHP page rendered");}
-   else{m_preview->setHtml("<html><body><h2>PHP execution failed</h2><p>See developer console.</p></body></html>");appendConsole("PHP exited with code "+QString::number(code),"error");}proc->deleteLater();
-  });
-  proc->start("php",{p});if(!proc->waitForStarted(1500)){appendConsole("PHP not found. Install PHP and add php.exe to PATH.","error");m_preview->setHtml("<html><body><h2>PHP runtime not found</h2><p>Install PHP and add it to PATH.</p></body></html>");proc->deleteLater();}
-  m_lastPreviewContent=source;return;
- }
- QString basePath;
- if(ext=="html"||ext=="htm")basePath=p;
- else if(!p.isEmpty()){QString folder=QFileInfo(p).absolutePath();QStringList candidates={folder+"/index.html",folder+"/index.htm"};if(!m_projectRoot.isEmpty())candidates<<m_projectRoot+"/index.html"<<m_projectRoot+"/index.htm";for(const QString&candidate:candidates)if(QFileInfo::exists(candidate)){basePath=candidate;break;}}
- QString html;QUrl baseUrl;
- if(!basePath.isEmpty()){QFile page(basePath);if(page.open(QIODevice::ReadOnly|QIODevice::Text))html=QString::fromUtf8(page.readAll());baseUrl=QUrl::fromLocalFile(QFileInfo(basePath).absolutePath()+"/");}
- else{html="<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body><h1>Webcode preview</h1><p>Create index.html to preview the website.</p></body></html>";if(!p.isEmpty())baseUrl=QUrl::fromLocalFile(QFileInfo(p).absolutePath()+"/");}
- if(ext=="css"||ext=="js"||ext=="mjs"||ext=="cjs"){
-  const QString encoded=QString::fromLatin1(source.toUtf8().toBase64());const bool css=ext=="css";
-  connect(m_preview,&QWebEngineView::loadFinished,this,[this,encoded,css](bool ok){if(!ok)return;QString js=css?QString("(()=>{let s=document.createElement(\"style\");s.textContent=decodeURIComponent(escape(atob(\u0027%1\u0027)));document.head.appendChild(s);})();").arg(encoded):QString("(()=>{let s=document.createElement(\"script\");s.textContent=decodeURIComponent(escape(atob(\u0027%1\u0027)));document.body.appendChild(s);})();").arg(encoded);m_preview->page()->runJavaScript(js);m_status->setText(css?"CSS applied to website preview":"JavaScript executed in website preview");});
- }
- m_preview->setHtml(html,baseUrl);if(m_fullscreenPreview)m_fullscreenPreview->setHtml(html,baseUrl);m_lastPreviewContent=source;
- m_status->setText(ext=="css"?"Applying CSS to website…":(ext=="js"||ext=="mjs"||ext=="cjs")?"Running JavaScript in website…":"HTML preview running");
+void MainWindow::renderPreviewView(QWebEngineView *view, const QString &html, const QUrl &baseUrl,
+                                     const QString &injectedSource, const QString &extension)
+{
+    if (!view) return;
+
+    QMetaObject::Connection *connection =
+        view == m_preview ? &m_previewLoadConnection : &m_fullscreenLoadConnection;
+    QObject::disconnect(*connection);
+
+    const bool injectCss = extension == "css";
+    const bool injectJs = extension == "js" || extension == "mjs" || extension == "cjs";
+    const QString encoded = QString::fromLatin1(injectedSource.toUtf8().toBase64());
+
+    if (injectCss || injectJs) {
+        *connection = connect(view, &QWebEngineView::loadFinished, this,
+            [this, view, encoded, injectCss](bool ok) {
+                if (!ok || !view) return;
+                const QString script = injectCss
+                    ? QString("(()=>{const s=document.createElement('style');s.textContent=decodeURIComponent(escape(atob('%1')));document.head.appendChild(s);})();").arg(encoded)
+                    : QString("(()=>{const s=document.createElement('script');s.textContent=decodeURIComponent(escape(atob('%1')));(document.body||document.documentElement).appendChild(s);})();").arg(encoded);
+                view->page()->runJavaScript(script);
+                if (view == m_preview)
+                    m_status->setText(injectCss ? "CSS applied to project preview" : "JavaScript executed in project preview");
+            });
+    }
+
+    view->setHtml(html, baseUrl);
 }
 
-void MainWindow::showFullscreenPreview(){
- if(!m_previewWindow){
-  auto*dialog=new QDialog(this);dialog->setWindowTitle("Webcode — Full-screen preview");dialog->setWindowFlags(Qt::Window);dialog->setStyleSheet("QDialog{background:#101522;color:#e7edff;}QToolBar{background:#171f31;border:0;}QToolButton{padding:8px 14px;color:#e7edff;}QToolButton:hover{background:#293957;border-radius:5px;}");
-  auto*layout=new QVBoxLayout(dialog);layout->setContentsMargins(0,0,0,0);layout->setSpacing(0);
-  auto*toolbar=new QToolBar("Full-screen preview",dialog);auto*exit=toolbar->addAction("⤢ Exit full screen");connect(exit,&QAction::triggered,dialog,&QDialog::showNormal);auto*refresh=toolbar->addAction("↻ Refresh");connect(refresh,&QAction::triggered,this,[this]{runPreview();});
-  auto*view=new QWebEngineView(dialog);view->settings()->setAttribute(QWebEngineSettings::JavascriptEnabled,true);view->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls,true);view->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls,true);
-  layout->addWidget(toolbar);layout->addWidget(view,1);m_previewWindow=dialog;m_fullscreenPreview=view;
-  connect(dialog,&QObject::destroyed,this,[this]{m_previewWindow=nullptr;m_fullscreenPreview=nullptr;});
- }
- if(m_fullscreenPreview)m_fullscreenPreview->setUrl(m_preview->url());m_previewWindow->showFullScreen();if(m_fullscreenPreview)m_fullscreenPreview->setFocus();
+void MainWindow::runPreview()
+{
+    CodeEditor *e = editor();
+    if (!e) return;
+
+    QString path = m_paths.value(e);
+    if (!path.isEmpty() && e->document()->isModified())
+        saveEditor(e, path);
+
+    const QString source = e->toPlainText();
+    QString extension = QFileInfo(path).suffix().toLower();
+    if (extension.isEmpty()) extension = "html";
+
+    if (extension == "php") {
+        if (path.isEmpty()) {
+            QMessageBox::information(this, "PHP preview", "Save the PHP file first.");
+            return;
+        }
+        auto *proc = new QProcess(this);
+        proc->setWorkingDirectory(QFileInfo(path).absolutePath());
+        connect(proc, &QProcess::readyReadStandardError, this, [this, proc] {
+            appendConsole(QString::fromLocal8Bit(proc->readAllStandardError()), "error");
+        });
+        connect(proc, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+            [this, proc](int code, QProcess::ExitStatus status) {
+                const QByteArray output = proc->readAllStandardOutput();
+                if (status == QProcess::NormalExit && code == 0) {
+                    QString html = QString::fromUtf8(output);
+                    if (!html.contains("<html", Qt::CaseInsensitive) &&
+                        !html.contains("<!doctype", Qt::CaseInsensitive))
+                        html = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>" + html + "</body></html>";
+                    const QUrl base = QUrl::fromLocalFile(proc->workingDirectory() + "/");
+                    renderPreviewView(m_preview, html, base, {}, "html");
+                    if (m_fullscreenPreview)
+                        renderPreviewView(m_fullscreenPreview, html, base, {}, "html");
+                    m_status->setText("PHP page rendered");
+                } else {
+                    const QString errorHtml = "<html><body><h2>PHP execution failed</h2><p>See developer console.</p></body></html>";
+                    renderPreviewView(m_preview, errorHtml, {}, {}, "html");
+                    if (m_fullscreenPreview) renderPreviewView(m_fullscreenPreview, errorHtml, {}, {}, "html");
+                    appendConsole("PHP exited with code " + QString::number(code), "error");
+                }
+                proc->deleteLater();
+            });
+        proc->start("php", {path});
+        if (!proc->waitForStarted(1500)) {
+            appendConsole("PHP not found. Install PHP and add php.exe to PATH.", "error");
+            const QString errorHtml = "<html><body><h2>PHP runtime not found</h2><p>Install PHP and add it to PATH.</p></body></html>";
+            renderPreviewView(m_preview, errorHtml, {}, {}, "html");
+            if (m_fullscreenPreview) renderPreviewView(m_fullscreenPreview, errorHtml, {}, {}, "html");
+            proc->deleteLater();
+        }
+        m_lastPreviewContent = source;
+        return;
+    }
+
+    QString html;
+    QUrl baseUrl;
+    QString projectFolder;
+
+    if (extension == "html" || extension == "htm") {
+        if (!path.isEmpty()) {
+            projectFolder = QFileInfo(path).absolutePath();
+            html = source;
+        } else {
+            projectFolder = !m_projectRoot.isEmpty() ? m_projectRoot : QDir::homePath();
+            html = source;
+        }
+    } else {
+        if (!path.isEmpty()) projectFolder = QFileInfo(path).absolutePath();
+        else projectFolder = m_projectRoot;
+
+        QStringList candidates;
+        if (!projectFolder.isEmpty()) {
+            candidates << QDir(projectFolder).filePath("index.html")
+                       << QDir(projectFolder).filePath("index.htm");
+        }
+        if (!m_projectRoot.isEmpty() && m_projectRoot != projectFolder) {
+            candidates << QDir(m_projectRoot).filePath("index.html")
+                       << QDir(m_projectRoot).filePath("index.htm");
+        }
+
+        QString htmlPath;
+        for (const QString &candidate : candidates) {
+            if (QFileInfo::exists(candidate)) { htmlPath = candidate; break; }
+        }
+
+        if (!htmlPath.isEmpty()) {
+            QFile page(htmlPath);
+            if (page.open(QIODevice::ReadOnly | QIODevice::Text))
+                html = QString::fromUtf8(page.readAll());
+            projectFolder = QFileInfo(htmlPath).absolutePath();
+        } else {
+            html = "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body><h1>Webcode preview</h1><p>Open or create index.html in this project folder to preview the website.</p></body></html>";
+        }
+    }
+
+    if (!projectFolder.isEmpty())
+        baseUrl = QUrl::fromLocalFile(QDir(projectFolder).absolutePath() + "/");
+
+    if (html.isEmpty())
+        html = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><h1>Unable to load preview</h1><p>Could not read the selected HTML file.</p></body></html>";
+
+    renderPreviewView(m_preview, html, baseUrl, source, extension);
+    if (m_fullscreenPreview)
+        renderPreviewView(m_fullscreenPreview, html, baseUrl, source, extension);
+
+    m_lastPreviewContent = source;
+    m_status->setText(extension == "css" ? "Applying CSS to project preview…" :
+                       (extension == "js" || extension == "mjs" || extension == "cjs")
+                           ? "Running JavaScript in project preview" : "HTML project preview running");
+}
+
+void MainWindow::showFullscreenPreview()
+{
+    if (!m_previewWindow) {
+        auto *dialog = new QDialog(this);
+        dialog->setWindowTitle("Webcode — Full-screen preview");
+        dialog->setWindowFlags(Qt::Window);
+        dialog->setStyleSheet("QDialog{background:#101522;color:#e7edff;}QToolBar{background:#171f31;border:0;}QToolButton{padding:8px 14px;color:#e7edff;}QToolButton:hover{background:#293957;border-radius:5px;}");
+        auto *layout = new QVBoxLayout(dialog);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(0);
+
+        auto *toolbar = new QToolBar("Full-screen preview", dialog);
+        auto *exit = toolbar->addAction("⤢ Exit full screen");
+        connect(exit, &QAction::triggered, dialog, &QDialog::showNormal);
+        auto *refresh = toolbar->addAction("↻ Refresh");
+        connect(refresh, &QAction::triggered, this, [this] { runPreview(); });
+
+        auto *view = new QWebEngineView(dialog);
+        view->settings()->setAttribute(QWebEngineSettings::JavascriptEnabled, true);
+        view->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, true);
+        view->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, true);
+        layout->addWidget(toolbar);
+        layout->addWidget(view, 1);
+        m_previewWindow = dialog;
+        m_fullscreenPreview = view;
+        connect(dialog, &QObject::destroyed, this, [this] {
+            m_previewWindow = nullptr;
+            m_fullscreenPreview = nullptr;
+        });
+    }
+
+    // The full-screen view is rendered from the same source, base folder and injected
+    // CSS/JS as the mini preview. Do not copy only the URL: setHtml() uses an internal
+    // document URL and copying it can lose the local project base path.
+    runPreview();
+    m_previewWindow->showFullScreen();
+    if (m_fullscreenPreview) m_fullscreenPreview->setFocus();
 }
 void MainWindow::appendConsole(const QString&s,const QString&k){QTextCursor cursor=m_console->textCursor();cursor.movePosition(QTextCursor::End);QTextCharFormat fmt;fmt.setForeground(QColor(k=="error"?"#ff7777":k=="warning"?"#ffc777":"#a9c5e8"));cursor.insertText(s+"\\n",fmt);m_console->setTextCursor(cursor);}
 void MainWindow::runRuntime(const QString&program){auto*e=editor();if(!e)return;QString p=m_paths.value(e);if(p.isEmpty()){QMessageBox::information(this,"Webcode","Save this source file first.");saveFile();p=m_paths.value(e);if(p.isEmpty())return;}saveEditor(e,p);auto*proc=new QProcess(this);connect(proc,&QProcess::readyReadStandardOutput,this,[this,proc]{appendConsole(QString::fromLocal8Bit(proc->readAllStandardOutput()));});connect(proc,&QProcess::readyReadStandardError,this,[this,proc]{appendConsole(QString::fromLocal8Bit(proc->readAllStandardError()),"error");});connect(proc,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this,proc,program](int c,QProcess::ExitStatus){appendConsole(program+" exited: "+QString::number(c));proc->deleteLater();});QString executable=program;if(program=="node"){QString bundled=QCoreApplication::applicationDirPath()+"/runtime/node.exe";if(QFileInfo::exists(bundled))executable=bundled;}proc->start(executable,{p});if(!proc->waitForStarted(1500)){appendConsole(program+" not found. Install it and add it to PATH.","error");proc->deleteLater();}}
